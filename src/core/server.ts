@@ -118,6 +118,8 @@ export class BotServer {
     const started = Date.now()
     const url = new URL(req.url ?? '/', 'http://localhost')
     const method = req.method ?? 'GET'
+    // Health check para monitor/túnel: sem auth, sem limite, fora do log, sem dados de ninguém.
+    if (url.pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) return sendJson(res, 200, { ok: true, bot: this.cfg.name })
     let userId: string | null = null
     try {
       if (url.pathname.length > 200) throw new HttpError(404, 'Não encontrado.')

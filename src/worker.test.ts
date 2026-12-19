@@ -1,19 +1,19 @@
 // `orca plugin test .`: o worker real sobre um host falso do Orca, com um Orca CLI falso.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { activateWithDeps, deactivate } from './worker.ts'
-import { FakeOrca, freePort, tmpDir } from '../tests/helpers.ts'
+import { FakeOrca, freePort, tmpDir, waitFor } from '../tests/helpers.ts'
 
 const BOTS = [
   { id: 'bot-a-id', name: 'BotA' },
   { id: 'bot-b-id', name: 'BotB' }
 ]
 
-async function setupWorker(storage: Record<string, unknown> = {}) {
+async function setupWorker(storage: Record<string, unknown> = {}, retryDelaysMs?: number[]) {
   const fake = new FakeOrca()
   const dataRoot = tmpDir('hb-plugin-')
   const host = mockHost({ storage: storage as never, results: { 'workspace.readContext': { workspaceId: 'w1', branch: '', displayName: 'BotB', terminals: [] } } })
   const worker = await mountWorker(
-    { default: (orca: never) => activateWithDeps(orca, { orca: () => fake, listBots: async () => BOTS, dataRoot }), deactivate },
+    { default: (orca: never) => activateWithDeps(orca, { orca: () => fake, listBots: async () => BOTS, dataRoot, retryDelaysMs }), deactivate },
     { host }
   )
   return { worker, host, fake, dataRoot }
@@ -84,9 +84,20 @@ test('o bot ligado volta a subir quando o worker reinicia; bot focado vem do wor
   const saved = first.host.data().storage
   await first.worker.deactivate()
 
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`))
+
+  // Worker novo (Orca reiniciou ou recriou o worker): o servidor volta sozinho, sem ninguém abrir o painel.
   const second = await setupWorker(saved)
+  const health = await fetch(`http://127.0.0.1:${port}/healthz`)
+  assert.equal(health.status, 200)
+  assert.deepEqual(await health.json(), { ok: true, bot: 'BotB' })
   const again = await second.worker.request('http.getBot', { botId: 'bot-b-id', name: 'BotB' })
   assert.equal(again.status, 'running')
+  const bar = second.host.callsOf('statusBar.update').at(-1) as { id: string; text: string; tone: string }
+  assert.equal(bar.id, 'http-status')
+  assert.equal(bar.text, 'HTTP: 1 ativo')
+  assert.equal(bar.tone, 'success')
+  assert.deepEqual(second.worker.refusals, [])
   assert.deepEqual(await second.worker.request('http.focusedBot'), { kind: 'bot', bot: { id: 'bot-b-id', name: 'BotB' } })
   await second.worker.deactivate()
 })
@@ -103,5 +114,58 @@ test('porta ocupada vira erro claro, sem derrubar o worker', async () => {
   assert.equal(on.status, 'error')
   assert.match(String(on.error), /Porta em uso/)
   await new Promise((r) => blocker.close(r))
+  await worker.deactivate()
+})
+
+test('start idempotente: ligar de novo ou dois starts juntos não reiniciam nem brigam pela porta', async () => {
+  const { worker } = await setupWorker()
+  const port = await freePort()
+  const a = { botId: 'bot-a-id', name: 'BotA' }
+  const v = await worker.request('http.getBot', a)
+  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port } })
+  const both = await Promise.all([worker.request('http.setEnabled', { ...a, enabled: true }), worker.request('http.setEnabled', { ...a, enabled: true })])
+  for (const r of both) assert.equal(r.status, 'running', String(r.error))
+  await worker.request('http.setEnabled', { ...a, enabled: true })
+  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port } }) // mesma config
+  assert.equal(worker.logs.filter((l) => /HTTP ativo/.test(l)).length, 1)
+  assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
+  // Config nova: aí sim reinicia.
+  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port, welcome: 'Oi' } })
+  assert.equal(worker.logs.filter((l) => /HTTP ativo/.test(l)).length, 2)
+  assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
+  await worker.deactivate()
+})
+
+test('porta presa (EADDRINUSE) ao reiniciar: tenta de novo sozinho e sobe quando a porta solta', async () => {
+  const port = await freePort()
+  const net = await import('node:net')
+  const blocker = net.createServer()
+  await new Promise<void>((r) => blocker.listen(port, '127.0.0.1', () => r()))
+  const storage = { bots: { 'bot-a-id': { name: 'BotA', enabled: true, config: { port } } } }
+  const { worker } = await setupWorker(storage, [50, 50, 100, 100, 200, 200, 400])
+  const first = await worker.request('http.getBot', { botId: 'bot-a-id', name: 'BotA' })
+  assert.equal(first.status, 'error')
+  assert.match(String(first.error), /Porta em uso.*Tentando de novo/)
+  assert.ok(worker.logs.some((l) => /não iniciou .*EADDRINUSE/.test(l)), worker.logs.join('\n'))
+  await new Promise((r) => blocker.close(r))
+  await waitFor(async () => (await worker.request('http.getBot', { botId: 'bot-a-id', name: 'BotA' })).status === 'running')
+  assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
+  assert.ok(worker.posts.some((p) => p.event === 'http.changed'))
+  await worker.deactivate()
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`))
+})
+
+test('desligar cancela as novas tentativas', async () => {
+  const port = await freePort()
+  const net = await import('node:net')
+  const blocker = net.createServer()
+  await new Promise<void>((r) => blocker.listen(port, '127.0.0.1', () => r()))
+  const storage = { bots: { 'bot-a-id': { name: 'BotA', enabled: true, config: { port } } } }
+  const { worker } = await setupWorker(storage, [100, 100, 100])
+  const off = await worker.request('http.setEnabled', { botId: 'bot-a-id', name: 'BotA', enabled: false })
+  assert.equal(off.status, 'stopped')
+  await new Promise((r) => blocker.close(r))
+  await new Promise((r) => setTimeout(r, 300))
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`))
   await worker.deactivate()
 })

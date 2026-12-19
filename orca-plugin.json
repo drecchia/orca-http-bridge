@@ -19,6 +19,15 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "statusBarItems": [
+      {
+        "id": "http-status",
+        "text": "HTTP",
+        "icon": "globe",
+        "tone": "neutral",
+        "tooltip": "HTTP Bridge: servidores HTTP dos bots"
+      }
     ]
   },
   "capabilities": [

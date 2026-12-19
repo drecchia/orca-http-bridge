@@ -50,7 +50,19 @@ Onde fica cada coisa no modo plugin:
 | Chave de transcrição | secrets do plugin, chave `audioKey.<id do bot>` |
 | Pessoas e hashes dos links, conversas, anexos, log | `~/.orca-http-bridge/<id do bot>/` |
 
-Bots ligados voltam a subir quando o Orca reinicia o worker do plugin.
+### Fica ligado sozinho
+
+- O Orca desliga o worker de um plugin parado há 5 min (`worker reaped after idle period` em `orca plugin logs local.http-bridge`). Requisições HTTP não contam como uso. Antes isso derrubava o servidor: o `tailscale serve` passava a dar 502.
+- Agora o plugin tem um item na barra de status (**HTTP: 1 ativo**, verde; vermelho se algum bot falhou). O Orca mantém sempre ligado o worker de um plugin com item na barra de status, enquanto o plugin está ligado, e o inicia quando o Orca abre.
+- Quando o worker inicia (Orca abriu, worker caiu e voltou, arquivos mudaram no modo dev), ele sobe sozinho todos os bots ligados. Ligar de novo com a mesma config não reinicia o servidor.
+- Porta em uso (`EADDRINUSE`, ex.: o worker anterior ainda fechando): tenta de novo em 0,5 / 1 / 2 / 4 / 8 / 15 / 30 s, com o motivo no log e no painel.
+- `orca plugin dev load .` fica gravado no Orca: não depende do terminal ou da sessão que carregou. Mas tudo só roda com o Orca aberto: app fechado = servidor fora.
+
+### Saúde e recuperação
+
+- `GET /healthz` (sem login, sem limite, fora do log): `{"ok":true,"bot":"<nome>"}`. Teste: `curl http://127.0.0.1:8788/healthz` ou `curl https://<máquina>.<tailnet>.ts.net/healthz`.
+- 502 no Tailscale = nada escuta na porta. Veja `orca plugin list` (`local.http-bridge` deve estar `running`), `orca plugin logs local.http-bridge` e `netstat -ano | findstr 8788`.
+- Recuperar: abra o painel **HTTP** de qualquer bot, ou rode `orca plugin dev request . http.bots` na pasta do plugin. Isso acorda o worker, que sobe os bots ligados. Atenção: `orca plugin restart local.http-bridge` para o worker e ele só volta no próximo uso (painel ou o comando acima).
 
 ## 2. Modo avulso
 
@@ -140,7 +152,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:8788
 4. "URL pública" do bot = `https://<máquina>.<tailnet>.ts.net` (sem barra no fim). Links novos usam essa URL. Links antigos continuam valendo: troque só o começo da URL, o `#t=...` é o mesmo.
 5. Outro bot na mesma máquina: outra porta HTTPS, ex. `tailscale serve --bg --https=8443 http://127.0.0.1:8791`.
 
-O servidor não confere o cabeçalho Host, então aceita o proxy do Tailscale. Para desligar: `tailscale serve --https=443 off`.
+Com `--bg` a config fica gravada no Tailscale e volta sozinha depois de reiniciar o PC (`tailscale serve status --json` não mostra `Foreground`). O servidor não confere o cabeçalho Host, então aceita o proxy do Tailscale. Para desligar: `tailscale serve --https=443 off`.
 
 ## Expor com Cloudflare Tunnel (só documentação)
 
@@ -178,6 +190,7 @@ Coloque o hostname em "URL pública" do bot: é a base dos links gerados. O tún
 
 - Por bot: `maxMessageChars`, `messagesPerMinute` por pessoa (mensagens ao bot, inclusive as que saem da fila; uploads e transcrições até 5× isso), fila de até 20 itens por conversa, `maxConversationsPerUser`, uma resposta por vez por conversa (o resto vai para a fila), anexos por mensagem (padrão 5), tamanho de anexo/áudio, corpo JSON ≤ 256 KB, 30 tentativas de link inválido por minuto por IP.
 - `archiveAfterDays`: conversa parada há mais de N dias vai para "Arquivadas" (ainda abre e continua). `autoTitle`: título = início da 1ª mensagem.
+- `/healthz` não passa por login nem limites e não vai para o log.
 - Log por bot em `<pasta do bot>/logs/access.jsonl`: `t, ip, cfIp, userId, method, path, status, ms`. Nunca token, texto, transcrição ou resposta. Sem rotação.
 - Cabeçalhos: CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, API com `Cache-Control: no-store`. A página insere o texto do bot como texto (markdown básico montado com nós DOM), nunca como HTML.
 

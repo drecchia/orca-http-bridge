@@ -438,6 +438,21 @@ test('página, cabeçalhos de segurança, sem path traversal', async () => {
   assert.equal(api.headers.get('cache-control'), 'no-store')
 })
 
+test('/healthz: 200 sem auth, só ok e nome do bot, sem limite e fora do log', async () => {
+  for (let i = 0; i < 40; i++) {
+    const r = await call(baseA, 'GET', '/healthz')
+    assert.equal(r.status, 200)
+    assert.deepEqual(r.json, { ok: true, bot: 'BotA' })
+    assert.equal(r.headers.get('cache-control'), 'no-store')
+  }
+  assert.equal((await fetch(baseA + '/healthz', { method: 'HEAD' })).status, 200)
+  const rb = await call(baseB, 'GET', '/healthz')
+  assert.deepEqual(rb.json, { ok: true, bot: 'BotB' })
+  // Token inválido junto não muda nada (não é rota de auth).
+  assert.equal((await call(baseA, 'GET', '/healthz', 'x'.repeat(43))).status, 200)
+  assert.equal((await call(baseA, 'POST', '/healthz')).status, 404)
+})
+
 test('log JSONL: metadados só, sem token nem texto', async () => {
   await new Promise((r) => setTimeout(r, 100))
   const log = fs.readFileSync(paths(a.deps.dataDir).log, 'utf8')
@@ -447,6 +462,7 @@ test('log JSONL: metadados só, sem token nem texto', async () => {
   assert.ok(!log.includes(tokA1))
   assert.ok(!log.includes('responda só'))
   assert.ok(!log.includes('olá mundo'))
+  assert.ok(!lines.some((l) => l.path === '/healthz' && l.method === 'GET'))
   // Logs separados por bot.
   const logB = fs.readFileSync(paths(b.deps.dataDir).log, 'utf8')
   for (const u of a.users.list()) assert.ok(!logB.includes(u.id))
