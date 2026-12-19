@@ -2,7 +2,7 @@
 'use strict'
 
 const $ = (id) => document.getElementById(id)
-const state = { token: '', me: null, convs: [], current: null, detail: null, chips: [], pollTimer: null, lateTries: 0, recorder: null, sending: false }
+const state = { token: '', me: null, convs: [], current: null, detail: null, chips: [], pollTimer: null, lateTries: 0, recorder: null, sending: false, editing: null, blobs: new Map() }
 
 function readToken() {
   const m = /(?:^#|&)t=([A-Za-z0-9_-]{20,200})/.exec(location.hash)
@@ -28,7 +28,7 @@ async function api(method, path, body, extraHeaders) {
     showDenied()
     throw new Error(data.error || 'Acesso negado.')
   }
-  if (!res.ok) throw new Error(data.error || `Erro ${res.status}`)
+  if (!res.ok) throw Object.assign(new Error(data.error || `Erro ${res.status}`), { status: res.status })
   return data
 }
 
@@ -118,6 +118,72 @@ async function loadList() {
   renderList()
 }
 
+// --- Imagens anexadas: baixadas com o token (cabeçalho) e mostradas por blob: URL, nunca com o token na URL ---
+function imageUrl(id) {
+  if (!state.blobs.has(id)) {
+    const p = fetch(`/api/conversations/${encodeURIComponent(state.current)}/attachments/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${state.token}` }, cache: 'no-store', credentials: 'omit'
+    })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('imagem'))))
+      .then((b) => (/^image\/(png|jpeg|gif|webp)$/.test(b.type) ? URL.createObjectURL(b) : Promise.reject(new Error('tipo'))))
+    p.catch(() => state.blobs.delete(id))
+    state.blobs.set(id, p)
+  }
+  return state.blobs.get(id)
+}
+
+// Ao trocar de conversa: solta as imagens da anterior.
+function clearBlobs() {
+  for (const p of state.blobs.values()) p.then((u) => URL.revokeObjectURL(u), () => {})
+  state.blobs.clear()
+  closeViewer()
+}
+
+function fileTag(att) {
+  const s = document.createElement('span')
+  s.className = 'att-file'
+  s.textContent = '📄 ' + att.name
+  s.title = att.name
+  return s
+}
+
+// Miniatura (imagem) ou ícone + nome (outros arquivos). Mensagens antigas não têm id: só o nome.
+function attEl(att) {
+  if (att.kind !== 'image' || !att.id) return fileTag(att)
+  const img = document.createElement('img')
+  img.className = 'thumb'
+  img.alt = att.name
+  img.title = att.name
+  img.tabIndex = 0
+  imageUrl(att.id).then((u) => { img.src = u }, () => img.replaceWith(fileTag(att)))
+  const open = () => openViewer(att)
+  img.addEventListener('click', open)
+  img.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
+  return img
+}
+
+function attRow(attachments) {
+  const row = document.createElement('div')
+  row.className = 'atts'
+  for (const a of attachments) row.appendChild(attEl(a))
+  return row
+}
+
+function openViewer(att) {
+  imageUrl(att.id).then((u) => {
+    const img = $('viewer-img')
+    img.src = u
+    img.alt = att.name
+    $('viewer').hidden = false
+    $('viewer-close').focus()
+  }, () => {})
+}
+
+function closeViewer() {
+  $('viewer').hidden = true
+  $('viewer-img').removeAttribute('src')
+}
+
 function msgEl(role, text, attachments) {
   const div = document.createElement('div')
   div.className = `msg ${role}`
@@ -129,12 +195,7 @@ function msgEl(role, text, attachments) {
       div.appendChild(document.createTextNode(line))
     })
   }
-  if (attachments && attachments.length) {
-    const a = document.createElement('div')
-    a.className = 'atts'
-    a.textContent = '📎 ' + attachments.map((x) => x.name).join(', ')
-    div.appendChild(a)
-  }
+  if (attachments && attachments.length) div.appendChild(attRow(attachments))
   return div
 }
 
@@ -152,14 +213,110 @@ function renderMessages() {
   state.forceScroll = false
   $('conv-title').textContent = d ? d.title : ''
   $('thinking').hidden = !(d && (d.pending || d.botWorking))
+  renderQueue()
   updateComposer()
+}
+
+// --- Fila: o que a pessoa mandou enquanto o bot respondia. Fica no servidor e sai sozinha, em ordem. ---
+const queueOf = () => (state.detail && state.detail.queue) || []
+const qPath = (itemId) => `/api/conversations/${encodeURIComponent(state.current)}/queue${itemId ? '/' + encodeURIComponent(itemId) : ''}`
+
+async function queueAction(method, itemId, body) {
+  try {
+    const data = await api(method, qPath(itemId), body)
+    if (state.detail && data.queue) state.detail.queue = data.queue
+    showError('')
+  } catch (e) {
+    showError(e.message)
+  }
+  state.editing = null
+  renderQueue()
+  refreshCurrent()
+}
+
+function iconBtn(label, text, onClick, disabled) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'btn ghost small'
+  b.textContent = text
+  b.title = label
+  b.setAttribute('aria-label', label)
+  b.disabled = !!disabled
+  b.addEventListener('click', onClick)
+  return b
+}
+
+function queueItemEl(q, i, list) {
+  const li = document.createElement('li')
+  li.className = 'queue-item' + (q.state === 'error' ? ' failed' : q.warning ? ' warn' : '')
+  if (state.editing === q.id) {
+    const ta = document.createElement('textarea')
+    ta.className = 'queue-edit'
+    ta.rows = 3
+    ta.value = q.text
+    ta.maxLength = q.voice ? 20000 : state.me.limits.maxMessageChars
+    li.appendChild(ta)
+    const row = document.createElement('div')
+    row.className = 'queue-actions'
+    const save = document.createElement('button')
+    save.type = 'button'
+    save.className = 'btn primary small'
+    save.textContent = 'Salvar'
+    save.addEventListener('click', () => queueAction('PATCH', q.id, { text: ta.value }))
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.className = 'btn small'
+    cancel.textContent = 'Cancelar'
+    cancel.addEventListener('click', () => { state.editing = null; renderQueue() })
+    row.append(save, cancel)
+    li.appendChild(row)
+    setTimeout(() => ta.focus(), 0)
+    return li
+  }
+  const body = document.createElement('div')
+  body.className = 'queue-body'
+  const t = document.createElement('div')
+  t.className = 'queue-text'
+  t.textContent = q.text || '(só anexos)'
+  t.title = q.text
+  body.appendChild(t)
+  if (q.attachments.length) body.appendChild(attRow(q.attachments))
+  const note = q.state === 'error' ? q.error : q.warning
+  if (note) {
+    const n = document.createElement('div')
+    n.className = 'queue-note'
+    n.textContent = (q.state === 'error' ? '⚠ ' : '⏳ ') + note
+    body.appendChild(n)
+  }
+  li.appendChild(body)
+  const actions = document.createElement('div')
+  actions.className = 'queue-actions'
+  actions.append(
+    iconBtn('Subir', '↑', () => queueAction('PATCH', q.id, { move: 'up' }), i === 0),
+    iconBtn('Descer', '↓', () => queueAction('PATCH', q.id, { move: 'down' }), i === list.length - 1),
+    iconBtn('Editar', '✎', () => { state.editing = q.id; renderQueue(true) }),
+    iconBtn('Apagar', '✕', () => queueAction('DELETE', q.id))
+  )
+  li.appendChild(actions)
+  return li
+}
+
+function renderQueue(force) {
+  const list = queueOf()
+  // Enquanto a pessoa edita um item, a consulta periódica não redesenha a fila (não perde o texto).
+  if (!force && state.editing && list.some((q) => q.id === state.editing) && !$('queue').hidden) return
+  if (state.editing && !list.some((q) => q.id === state.editing)) state.editing = null
+  const max = (state.me && state.me.limits.maxQueue) || 20
+  $('queue').hidden = list.length === 0
+  $('queue-count').textContent = `Na fila: ${list.length}/${max} · saem sozinhas, em ordem, quando o bot terminar`
+  $('queue-list').replaceChildren(...list.map(queueItemEl))
 }
 
 function schedulePoll() {
   clearTimeout(state.pollTimer)
   const d = state.detail
   if (!d) return
-  if (d.pending) state.pollTimer = setTimeout(refreshCurrent, 2000)
+  if (d.pending || (d.queue && d.queue.some((q) => q.state === 'queued'))) state.pollTimer = setTimeout(refreshCurrent, 2000)
   // Depois do turno o bot pode mandar mais (ex.: um subagente terminou): seguimos olhando por um tempo.
   else if (d.following && state.lateTries < 240) {
     state.lateTries++
@@ -174,7 +331,8 @@ async function refreshCurrent() {
     const before = state.detail
     const d = await api('GET', `/api/conversations/${encodeURIComponent(id)}`)
     if (state.current !== id) return
-    const changed = !before || before.messages.length !== d.messages.length || before.pending !== d.pending || before.botWorking !== d.botWorking
+    const changed = !before || before.messages.length !== d.messages.length || before.pending !== d.pending || before.botWorking !== d.botWorking ||
+      JSON.stringify(before.queue) !== JSON.stringify(d.queue)
     state.detail = d
     if (changed) {
       state.forceScroll = true
@@ -189,6 +347,8 @@ async function refreshCurrent() {
 }
 
 async function openConversation(id) {
+  if (state.current !== id) clearBlobs()
+  state.editing = null
   state.current = id
   state.detail = null
   state.lateTries = 0
@@ -203,6 +363,7 @@ async function openConversation(id) {
 }
 
 async function newConversation() {
+  $('sidebar').classList.remove('open') // no celular o menu cobre a conversa
   try {
     const data = await api('POST', '/api/conversations', {})
     await loadList()
@@ -215,6 +376,7 @@ async function newConversation() {
 async function ensureConversation() {
   if (state.current) return state.current
   const data = await api('POST', '/api/conversations', {})
+  clearBlobs()
   state.current = data.conversation.id
   state.detail = data.conversation
   await loadList()
@@ -222,14 +384,17 @@ async function ensureConversation() {
 }
 
 // --- Envio ---
+// Com o bot ocupado, o que a pessoa manda vai para a fila (não trava mais o envio).
 function updateComposer() {
-  const busy = !!(state.detail && state.detail.pending) || state.sending
   const len = $('input').value.length
   const max = state.me ? state.me.limits.maxMessageChars : 4000
+  const full = queueOf().length >= ((state.me && state.me.limits.maxQueue) || 20)
+  const botBusy = !!(state.detail && (state.detail.pending || queueOf().some((q) => q.state === 'queued')))
   $('counter').textContent = len > max * 0.8 ? `${len}/${max}` : ''
-  $('send').disabled = busy || len > max || (!$('input').value.trim() && state.chips.length === 0)
-  $('mic').disabled = busy && !state.recorder
-  $('attach').disabled = busy
+  $('send').disabled = state.sending || len > max || (!$('input').value.trim() && state.chips.length === 0) || (botBusy && full)
+  $('send').textContent = botBusy ? 'Pôr na fila' : 'Enviar'
+  $('mic').disabled = (state.sending || (botBusy && full)) && !state.recorder
+  $('attach').disabled = state.sending
 }
 
 async function send(ev) {
@@ -240,7 +405,19 @@ async function send(ev) {
   updateComposer()
   try {
     const id = await ensureConversation()
-    await api('POST', `/api/conversations/${encodeURIComponent(id)}/messages`, { text, attachmentIds: state.chips.map((c) => c.id) })
+    const payload = { text, attachmentIds: state.chips.map((c) => c.id) }
+    const d = state.detail
+    const toQueue = !!(d && (d.pending || (d.queue || []).some((q) => q.state === 'queued')))
+    if (toQueue) await api('POST', `/api/conversations/${encodeURIComponent(id)}/queue`, payload)
+    else {
+      try {
+        await api('POST', `/api/conversations/${encodeURIComponent(id)}/messages`, payload)
+      } catch (e) {
+        // O bot começou a responder neste meio tempo: vai para a fila.
+        if (e.status !== 409) throw e
+        await api('POST', `/api/conversations/${encodeURIComponent(id)}/queue`, payload)
+      }
+    }
     state.lateTries = 0
     $('input').value = ''
     autoGrow()
@@ -263,7 +440,10 @@ function renderChips() {
   box.replaceChildren(...state.chips.map((c) => {
     const s = document.createElement('span')
     s.className = 'chip'
-    s.textContent = (c.kind === 'image' ? '🖼 ' : '📄 ') + c.name
+    if (c.kind === 'image') {
+      s.appendChild(attEl(c))
+      s.appendChild(document.createTextNode(c.name))
+    } else s.textContent = '📄 ' + c.name
     return s
   }))
   updateComposer()
@@ -294,6 +474,42 @@ function ext(name) {
 }
 
 // --- Áudio ---
+// Gravar ao vivo precisa de contexto seguro (HTTPS ou localhost). Sem isso (ex.: http://100.x),
+// o botão abre o seletor de arquivo de áudio: no celular dá para gravar no app do sistema ou escolher um arquivo.
+function canRecord() {
+  return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)
+}
+
+function onMic() {
+  if (state.recorder || canRecord()) toggleMic()
+  else $('audio-input').click()
+}
+
+async function sendAudio(blob, type, name) {
+  if (blob.size === 0) return
+  if (blob.size > state.me.audio.maxBytes) return showError(`Áudio grande demais (máx. ${Math.round(state.me.audio.maxBytes / 1048576)} MB).`)
+  state.sending = true
+  updateComposer()
+  $('thinking').hidden = false
+  try {
+    const id = await ensureConversation()
+    const headers = { 'Content-Type': type || 'application/octet-stream' }
+    if (name) headers['X-Filename'] = encodeURIComponent(name)
+    await api('POST', `/api/conversations/${encodeURIComponent(id)}/audio`, blob, headers)
+    state.lateTries = 0
+    showError('')
+    await loadList()
+    state.forceScroll = true
+    await refreshCurrent()
+  } catch (e) {
+    showError(e.message)
+    $('thinking').hidden = !(state.detail && state.detail.pending)
+  } finally {
+    state.sending = false
+    updateComposer()
+  }
+}
+
 async function toggleMic() {
   if (state.recorder) {
     state.recorder.stop()
@@ -306,7 +522,8 @@ async function toggleMic() {
     showError('Não consegui usar o microfone.')
     return
   }
-  const type = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : ''
+  // Chrome/Firefox: webm; Safari: mp4 (o servidor aceita os dois).
+  const type = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : ''
   const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
   const chunks = []
   const max = state.me.audio.maxSeconds
@@ -329,26 +546,7 @@ async function toggleMic() {
     btn.classList.remove('recording')
     btn.textContent = '🎤'
     const blob = new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] })
-    if (blob.size > state.me.audio.maxBytes) return showError('Áudio grande demais.')
-    if (blob.size === 0) return
-    state.sending = true
-    updateComposer()
-    $('thinking').hidden = false
-    try {
-      const id = await ensureConversation()
-      await api('POST', `/api/conversations/${encodeURIComponent(id)}/audio`, blob, { 'Content-Type': blob.type || 'audio/webm' })
-      state.lateTries = 0
-      showError('')
-      await loadList()
-      state.forceScroll = true
-      await refreshCurrent()
-    } catch (e) {
-      showError(e.message)
-      $('thinking').hidden = true
-    } finally {
-      state.sending = false
-      updateComposer()
-    }
+    await sendAudio(blob, blob.type || 'audio/webm')
   }
   rec.start()
   updateComposer()
@@ -376,7 +574,9 @@ async function main() {
   $('attach').hidden = !(state.me.images.enabled || state.me.files.enabled)
   const accept = [...(state.me.images.enabled ? state.me.images.types : []), ...(state.me.files.enabled ? state.me.files.types : [])]
   $('file-input').accept = accept.map((t) => '.' + t).join(',')
-  $('mic').hidden = !(state.me.audio.enabled && window.MediaRecorder && navigator.mediaDevices)
+  // Voz ligada (com chave) = botão sempre visível; grava ao vivo ou abre o seletor de arquivo.
+  $('mic').hidden = !state.me.audio.enabled
+  $('mic').title = canRecord() ? 'Gravar mensagem de voz' : 'Enviar áudio (gravar no celular ou escolher arquivo)'
 
   $('new-conv').addEventListener('click', newConversation)
   $('composer').addEventListener('submit', send)
@@ -390,7 +590,14 @@ async function main() {
     e.target.value = ''
     if (files.length) uploadFiles(files)
   })
-  $('mic').addEventListener('click', toggleMic)
+  $('mic').addEventListener('click', onMic)
+  $('audio-input').addEventListener('change', (e) => {
+    const f = e.target.files[0]
+    e.target.value = ''
+    if (f) sendAudio(f, f.type, f.name)
+  })
+  $('viewer').addEventListener('click', (e) => { if (e.target === $('viewer') || e.target === $('viewer-close')) closeViewer() })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('viewer').hidden) closeViewer() })
   $('toggle-sidebar').addEventListener('click', () => $('sidebar').classList.toggle('open'))
 
   await loadList()

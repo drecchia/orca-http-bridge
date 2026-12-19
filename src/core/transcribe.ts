@@ -10,6 +10,46 @@ const PROVIDER_URLS: Record<AudioProvider, string> = {
   openai: 'https://api.openai.com/v1/audio/transcriptions'
 }
 
+// Formatos aceitos pelo /audio/transcriptions (OpenAI: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm).
+// O provedor detecta o formato pela extensão do nome do arquivo, então mandamos sempre uma destas.
+type AudioFormat = { ext: string; mime: string }
+const WEBM: AudioFormat = { ext: 'webm', mime: 'audio/webm' }
+const OGG: AudioFormat = { ext: 'ogg', mime: 'audio/ogg' }
+const M4A: AudioFormat = { ext: 'm4a', mime: 'audio/mp4' }
+const MP4: AudioFormat = { ext: 'mp4', mime: 'audio/mp4' }
+const MP3: AudioFormat = { ext: 'mp3', mime: 'audio/mpeg' }
+const WAV: AudioFormat = { ext: 'wav', mime: 'audio/wav' }
+const FLAC: AudioFormat = { ext: 'flac', mime: 'audio/flac' }
+
+// Por extensão do arquivo (gravador do celular, arquivo escolhido).
+// .aac (AAC cru) vai como .m4a: a lista do provedor não tem .aac, e ele decodifica pelo conteúdo.
+const BY_EXT: Record<string, AudioFormat> = {
+  webm: WEBM, weba: WEBM, ogg: OGG, oga: OGG, opus: OGG, m4a: M4A, mp4: MP4, aac: M4A,
+  mp3: MP3, mpeg: MP3, mpga: MP3, wav: WAV, flac: FLAC
+}
+// Por Content-Type (gravação no navegador: Chrome/Firefox = webm/ogg, Safari = mp4).
+const BY_MIME: Record<string, AudioFormat> = {
+  'audio/webm': WEBM, 'video/webm': WEBM,
+  'audio/ogg': OGG, 'audio/opus': OGG, 'application/ogg': OGG,
+  'audio/mp4': M4A, 'audio/m4a': M4A, 'audio/x-m4a': M4A, 'video/mp4': MP4, 'audio/aac': M4A, 'audio/x-aac': M4A,
+  'audio/mpeg': MP3, 'audio/mp3': MP3,
+  'audio/wav': WAV, 'audio/x-wav': WAV, 'audio/wave': WAV, 'audio/vnd.wave': WAV,
+  'audio/flac': FLAC, 'audio/x-flac': FLAC
+}
+// 3GP/AMR (gravadores antigos de Android) não estão na lista do provedor.
+export const UNSUPPORTED_AUDIO_EXTS = new Set(['3gp', '3gpp', '3g2', 'amr', 'awb'])
+
+// Formato do áudio enviado: primeiro pela extensão do nome (se houver), depois pelo Content-Type.
+// null = não suportado.
+export function audioFormat(contentType: string, fileName = ''): AudioFormat | null {
+  const m = /\.([A-Za-z0-9]{1,10})$/.exec(fileName.trim())
+  const ext = m ? m[1].toLowerCase() : ''
+  if (UNSUPPORTED_AUDIO_EXTS.has(ext)) return null
+  if (BY_EXT[ext]) return BY_EXT[ext]
+  const ct = String(contentType || '').toLowerCase().split(';')[0].trim()
+  return BY_MIME[ct] ?? null
+}
+
 export type TranscribeParams = {
   provider: AudioProvider
   model: string // '' = padrão do provedor

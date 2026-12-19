@@ -6,6 +6,7 @@ import { runProcess, resolveOrcaBinary } from '../src/core/orca.ts'
 import { buildMessage, extractReply } from '../src/core/conversations.ts'
 import { normalizeBot } from '../src/core/config.ts'
 import { RateLimiter, safeFilename } from '../src/core/util.ts'
+import { audioFormat } from '../src/core/transcribe.ts'
 
 const ECHO = fileURLToPath(new URL('./fixtures/echo-args.mjs', import.meta.url))
 
@@ -95,4 +96,34 @@ test('normalizeBot: padrões, limites e erros', () => {
   assert.throws(() => normalizeBot({ id: 'x', name: 'X', port: 80 }), /Porta/)
   assert.throws(() => normalizeBot({ id: '../x', name: 'X', port: 9000 }), /id/)
   assert.ok(path.isAbsolute(ECHO))
+})
+
+test('audioFormat: formatos de celular e navegador; extensão certa para o provedor; 3GP/AMR recusados', () => {
+  const f = (ct: string, name?: string) => audioFormat(ct, name)
+  // Gravação no navegador: só Content-Type (com ou sem codecs).
+  assert.deepEqual(f('audio/webm;codecs=opus'), { ext: 'webm', mime: 'audio/webm' })
+  assert.deepEqual(f('audio/ogg; codecs=opus'), { ext: 'ogg', mime: 'audio/ogg' })
+  assert.deepEqual(f('audio/mp4'), { ext: 'm4a', mime: 'audio/mp4' }) // Safari
+  assert.deepEqual(f('audio/mpeg'), { ext: 'mp3', mime: 'audio/mpeg' })
+  assert.deepEqual(f('audio/x-wav'), { ext: 'wav', mime: 'audio/wav' })
+  assert.deepEqual(f('audio/aac'), { ext: 'm4a', mime: 'audio/mp4' })
+  // Arquivo do celular: a extensão do nome manda, mesmo com Content-Type genérico ou vazio.
+  assert.deepEqual(f('application/octet-stream', 'Gravação 001.m4a'), { ext: 'm4a', mime: 'audio/mp4' })
+  assert.deepEqual(f('', 'voice.OPUS'), { ext: 'ogg', mime: 'audio/ogg' })
+  assert.deepEqual(f('', 'nota.oga'), { ext: 'ogg', mime: 'audio/ogg' })
+  assert.deepEqual(f('', 'a.mp3'), { ext: 'mp3', mime: 'audio/mpeg' })
+  assert.deepEqual(f('', 'a.wav'), { ext: 'wav', mime: 'audio/wav' })
+  assert.deepEqual(f('', 'a.aac'), { ext: 'm4a', mime: 'audio/mp4' })
+  assert.deepEqual(f('video/mp4', 'a.mp4'), { ext: 'mp4', mime: 'audio/mp4' })
+  assert.deepEqual(f('audio/flac', 'a.flac'), { ext: 'flac', mime: 'audio/flac' })
+  // Nome sem extensão conhecida: cai no Content-Type.
+  assert.deepEqual(f('audio/webm', 'blob'), { ext: 'webm', mime: 'audio/webm' })
+  // Não suportados.
+  assert.equal(f('audio/3gpp', 'rec.3gp'), null)
+  assert.equal(f('audio/amr', 'rec.amr'), null)
+  assert.equal(f('audio/webm', 'rec.amr'), null) // extensão ruim não é salva pelo Content-Type
+  assert.equal(f('video/3gpp'), null)
+  assert.equal(f('text/plain'), null)
+  assert.equal(f('application/octet-stream', 'x.exe'), null)
+  assert.equal(f(''), null)
 })

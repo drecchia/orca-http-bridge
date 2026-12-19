@@ -35,9 +35,14 @@
       <div id="thinking" class="thinking" hidden><span class="dot"></span><span class="dot"></span><span class="dot"></span> pensando...</div>
       <div id="error" class="error" role="alert" hidden></div>
       <form id="composer" class="composer">
+        <div id="queue" class="queue" hidden>
+          <div id="queue-count" class="queue-count"></div>
+          <ol id="queue-list" class="queue-list" aria-label="Mensagens na fila"></ol>
+        </div>
         <div id="chips" class="chips"></div>
         <div class="composer-row">
           <input id="file-input" type="file" multiple hidden>
+          <input id="audio-input" type="file" accept="audio/*" capture hidden>
           <button id="attach" class="btn ghost" type="button" title="Anexar imagem ou arquivo" hidden>📎</button>
           <button id="mic" class="btn ghost" type="button" title="Gravar mensagem de voz" hidden>🎤</button>
           <textarea id="input" rows="1" placeholder="Escreva sua mensagem…" autocomplete="off"></textarea>
@@ -46,6 +51,10 @@
         <div id="counter" class="counter"></div>
       </form>
     </main>
+  </div>
+  <div id="viewer" class="viewer" role="dialog" aria-label="Imagem" hidden>
+    <button id="viewer-close" class="btn viewer-close" type="button" aria-label="Fechar">✕</button>
+    <img id="viewer-img" alt="">
   </div>
 </body>
 </html>

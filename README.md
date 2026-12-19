@@ -85,21 +85,62 @@ O servidor relê `users.json` quando ele muda: não precisa reiniciar.
 - O histórico (texto do usuário + resposta final do bot) fica em `conversations/<id>.json`, gravado de forma atômica. Ferramentas do bot não aparecem.
 - A API é assíncrona (a página consulta a cada 2 s) porque o túnel da Cloudflare corta requisições em ~100 s.
 
+## Fila de mensagens
+
+A pessoa pode mandar várias mensagens seguidas, sem esperar o bot. O que ela manda enquanto o bot responde vai para a **fila daquela conversa**:
+
+- A fila aparece fixa acima da caixa de texto, com contador (`Na fila: N/20`). Em cada item: editar (✎), apagar (✕), subir/descer (↑ ↓). O botão "Enviar" vira "Pôr na fila".
+- Quando o bot termina uma resposta, o próximo item sai sozinho, em ordem.
+- A fila fica **no servidor**, dentro de `conversations/<id>.json` (gravação atômica), por pessoa e conversa. Ela continua saindo com a página fechada e volta depois de recarregar.
+- Anexos: o arquivo sobe antes e o item guarda o id. Um anexo preso a um item não pode ir em outra mensagem.
+- Áudio: é transcrito na hora e entra na fila como texto `[Mensagem de voz, transcrita] ...`, que a pessoa pode ler e editar. Se o bot está livre, sai na hora.
+- Limites: no máximo 20 itens por conversa (429). Tamanho do texto é conferido ao pôr na fila e ao editar (413). O limite de mensagens por minuto é conferido quando o item sai: se estourar, o item fica na fila com um aviso ⏳ e sai assim que liberar. Item que não pode sair (anexo sumiu, texto longo demais) fica com erro ⚠ até ser editado ou apagado.
+- Reinício do servidor: itens na fila continuam. O item sai da fila e vira mensagem no mesmo save, então nunca é enviado duas vezes; um item que ficou "enviando" vira erro (pode ter chegado ao bot), nunca é reenviado sozinho.
+- API: `GET/POST /api/conversations/:id/queue`, `PATCH/DELETE /api/conversations/:id/queue/:itemId` (`{ text }`, `{ attachmentIds }` ou `{ move: "up"|"down" }`). Todas conferem o dono (404 para os outros).
+- Se um turno falha, a fila segue mesmo assim (cada item que falhar mostra o erro na conversa).
+
 ## Voz
 
-A página grava com MediaRecorder (`audio/webm`) e para sozinha no tempo máximo. O servidor transcreve como o `orca-telegram-bridge`: POST multipart (`file`, `model`, `response_format=json`) com `node:https` para `/audio/transcriptions`:
+Com voz ligada **e** chave salva, o botão 🎤 aparece sempre:
+
+- **HTTPS ou localhost** (contexto seguro): grava ao vivo com MediaRecorder (`audio/webm` no Chrome/Firefox, `audio/mp4` no Safari) e para sozinho no tempo máximo.
+- **HTTP comum** (ex.: `http://100.x.y.z:porta` pelo Tailscale): o navegador não libera o microfone (`navigator.mediaDevices` não existe). O botão abre um `<input type="file" accept="audio/*" capture>`: no celular dá para gravar no app do sistema ou escolher um arquivo de áudio. Para gravar ao vivo, use HTTPS (veja "HTTPS pelo Tailscale").
+
+Formatos aceitos: webm, ogg/oga/opus, m4a/mp4/aac, mp3, wav, flac. O servidor olha a extensão do nome do arquivo e, sem ela, o Content-Type, e manda ao provedor um nome com a extensão certa (`voz.m4a`, `voz.ogg`...), porque o provedor detecta o formato pela extensão. AAC cru vai como `.m4a` (não testado com o provedor real). 3GP/AMR (gravadores antigos de Android) são recusados com aviso: não estão na lista do `/audio/transcriptions`. Tamanho máximo: "Tamanho máx. (MB)" do painel (até 25 MB).
+
+O servidor transcreve como o `orca-telegram-bridge`: POST multipart (`file`, `model`, `response_format=json`) com `node:https` para `/audio/transcriptions`:
 
 - `openrouter`: `https://openrouter.ai/api/v1/audio/transcriptions`, modelo padrão `openai/whisper-large-v3`
 - `openai`: `https://api.openai.com/v1/audio/transcriptions`, modelo padrão `gpt-transcribe`
 - `audio.endpoint` troca a URL (outro serviço compatível ou teste).
 
-Chave: no plugin, campo "Chave de transcrição" do painel (vai para os secrets). No modo avulso, uma variável de ambiente cujo **nome** está em `audio.apiKeyEnv` (ex.: `OPENROUTER_API_KEY`). A chave nunca vai para o git nem para os arquivos do bridge.
+Chave: no plugin, painel **HTTP** do bot → aba **Configuração** → seção **Mensagens de voz** → campo **Chave de transcrição** → botão **Salvar chave** (vai para os secrets do plugin, chave `audioKey.<id do bot>`). Ligue também **Aceitar áudio** e clique **Salvar**. A chave do `orca-telegram-bridge` (`voiceKey.<bridge>`) fica nos secrets **daquele** plugin: um plugin não lê os secrets de outro, então cole a mesma chave aqui (mesmos provedores e modelos padrão). Sem chave, o botão 🎤 não aparece. No modo avulso, uma variável de ambiente cujo **nome** está em `audio.apiKeyEnv` (ex.: `OPENROUTER_API_KEY`). A chave nunca vai para o git nem para os arquivos do bridge.
 
 O bot recebe `[Mensagem de voz, transcrita] <texto>`. Sem chave, voz desligada ou falha: erro claro na página e **nada** vai ao bot. Timeout 60 s, máx. 25 MB. A transcrição nunca vai para o log.
 
 ## Imagens e arquivos
 
+Na conversa (e nos itens da fila), cada imagem aparece como miniatura (72 px; 48 px na fila); clique abre a imagem inteira por cima da página. Outros arquivos mostram só ícone e nome. A página baixa a imagem de `GET /api/conversations/:id/attachments/:attId` com o cabeçalho `Authorization` (o token nunca vai na URL) e mostra por `blob:` URL, que é solta ao trocar de conversa. O servidor só entrega imagens da dona da conversa (404 para os outros), só se o arquivo está na pasta daquela conversa, só png/jpeg/gif/webp (nunca SVG), com `nosniff` e `Cache-Control: private, no-store`.
+
 A página manda cada arquivo como bytes para `POST /api/conversations/:id/attachments` (nome no cabeçalho `X-Filename`). O servidor confere extensão (e assinatura de imagem), tamanho e salva em `<pasta do bot>/attachments/<pessoa>/<conversa>/<ts>-<rand>-<nome seguro>`. A mensagem ao bot cita os caminhos absolutos ("Imagens anexadas salvas localmente (use sua ferramenta Read...)" / "Arquivos anexados salvos localmente (nome original entre parênteses)"). Sem texto: "Por favor, abra o(s) anexo(s) acima e responda."
+
+## HTTPS pelo Tailscale (tailnet)
+
+Para usar só dentro da sua tailnet com HTTPS (necessário para gravar áudio ao vivo):
+
+1. No painel admin do Tailscale, **DNS**: MagicDNS e **HTTPS Certificates** ligados (`tailscale status --json` mostra `CertDomains`).
+2. O bot deve escutar em `127.0.0.1` (o padrão; o painel não tem campo de host). O `tailscale serve` só encaminha bem para `127.0.0.1`: com o bot escutando no IP `100.x` o proxy deu 502. Escolha a porta no painel (ex.: 8788).
+3. Veja o que já existe e acrescente só esta porta (não apague outras entradas):
+
+```sh
+tailscale serve status
+tailscale serve --bg --https=443 http://127.0.0.1:8788
+```
+
+4. "URL pública" do bot = `https://<máquina>.<tailnet>.ts.net` (sem barra no fim). Links novos usam essa URL. Links antigos continuam valendo: troque só o começo da URL, o `#t=...` é o mesmo.
+5. Outro bot na mesma máquina: outra porta HTTPS, ex. `tailscale serve --bg --https=8443 http://127.0.0.1:8791`.
+
+O servidor não confere o cabeçalho Host, então aceita o proxy do Tailscale. Para desligar: `tailscale serve --https=443 off`.
 
 ## Expor com Cloudflare Tunnel (só documentação)
 
@@ -135,7 +176,7 @@ Coloque o hostname em "URL pública" do bot: é a base dos links gerados. O tún
 
 ## Limites e logs
 
-- Por bot: `maxMessageChars`, `messagesPerMinute` por pessoa (mensagens e áudios; uploads até 5× isso), `maxConversationsPerUser`, uma resposta por vez por conversa (409), anexos por mensagem (padrão 5), tamanho de anexo/áudio, corpo JSON ≤ 256 KB, 30 tentativas de link inválido por minuto por IP.
+- Por bot: `maxMessageChars`, `messagesPerMinute` por pessoa (mensagens ao bot, inclusive as que saem da fila; uploads e transcrições até 5× isso), fila de até 20 itens por conversa, `maxConversationsPerUser`, uma resposta por vez por conversa (o resto vai para a fila), anexos por mensagem (padrão 5), tamanho de anexo/áudio, corpo JSON ≤ 256 KB, 30 tentativas de link inválido por minuto por IP.
 - `archiveAfterDays`: conversa parada há mais de N dias vai para "Arquivadas" (ainda abre e continua). `autoTitle`: título = início da 1ª mensagem.
 - Log por bot em `<pasta do bot>/logs/access.jsonl`: `t, ip, cfIp, userId, method, path, status, ms`. Nunca token, texto, transcrição ou resposta. Sem rotação.
 - Cabeçalhos: CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, API com `Cache-Control: no-store`. A página insere o texto do bot como texto (markdown básico montado com nós DOM), nunca como HTML.
@@ -147,7 +188,7 @@ Coloque o hostname em "URL pública" do bot: é a base dos links gerados. O tún
 - Anexos ficam no disco do dono, e o bot é convidado a abri-los. Arquivos maliciosos (ex.: PDF) são lidos pelas ferramentas do agente.
 - Todos os chats do bridge aparecem na lista de chats do bot no Orca (título `http-bridge: hb-<conversa>`), misturados com os do dono — mais um motivo para usar um bot dedicado.
 - Quem tem o link é a pessoa. Link vazado = acesso até revogar. O token fica no histórico/favoritos do navegador e no `sessionStorage` da aba.
-- O servidor escuta só em `127.0.0.1`; a exposição é pelo túnel. Não há TLS próprio (o túnel cuida disso).
+- O servidor escuta só em `127.0.0.1`; a exposição é pelo túnel (Cloudflare ou `tailscale serve`). Não há TLS próprio (o túnel cuida disso).
 
 ## Limitações conhecidas
 
@@ -161,7 +202,7 @@ Coloque o hostname em "URL pública" do bot: é a base dos links gerados. O tún
 ## Testes
 
 ```sh
-node --test "tests/*.test.ts"   # núcleo: auth, isolamento, limites, anexos, áudio (endpoint falso), spawn sem shell
+node --test "tests/*.test.ts"   # núcleo: auth, isolamento, limites, anexos, imagens, áudio e formatos (endpoint falso), fila, spawn sem shell
 orca plugin test .              # o mesmo + worker e painel do plugin (orca/testing)
 orca plugin check .             # desenha o painel
 ```

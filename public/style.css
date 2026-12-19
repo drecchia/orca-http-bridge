@@ -34,7 +34,29 @@ body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
 .msg pre { background: #0d1117; color: #e6edf3; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 13px; margin: 6px 0; }
 .msg code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
 .msg :not(pre) > code { background: #eff1f3; padding: 1px 4px; border-radius: 4px; }
-.msg .atts { margin-top: 6px; font-size: 13px; color: #57606a; }
+.atts { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: #57606a; }
+.thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid #d0d7de; cursor: zoom-in; background: #eff1f3; }
+.chip .thumb { width: 28px; height: 28px; border-radius: 4px; }
+.att-file { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-close { position: absolute; top: 12px; right: 12px; background: #fff; }
+
+.queue { margin-bottom: 8px; border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa; max-height: 40vh; overflow-y: auto; }
+.queue-count { padding: 6px 10px; font-size: 12px; color: #57606a; border-bottom: 1px solid #e3e5e8; position: sticky; top: 0; background: #f6f8fa; }
+.queue-list { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.queue-item { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: #fff; border: 1px solid #e3e5e8; flex-wrap: wrap; }
+.queue-item.warn { border-color: #f5c26b; }
+.queue-item.failed { border-color: #f1aeb5; background: #fff5f5; }
+.queue-body { flex: 1; min-width: 0; }
+.queue-text { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-item .atts { margin-top: 4px; }
+.queue-item .thumb { width: 48px; height: 48px; }
+.queue-note { font-size: 12px; color: #6b4500; margin-top: 2px; }
+.queue-item.failed .queue-note { color: #82071e; }
+.queue-actions { display: flex; gap: 2px; flex: none; }
+.queue-edit { flex: 1 1 100%; width: 100%; resize: vertical; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 8px; font: inherit; }
+.btn.small { padding: 2px 8px; font-size: 14px; }
 
 .thinking { padding: 0 16px 8px; color: #57606a; font-size: 14px; }
 .thinking .dot { display: inline-block; width: 6px; height: 6px; margin-right: 2px; border-radius: 50%; background: #8c959f; animation: blink 1.2s infinite ease-in-out; }

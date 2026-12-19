@@ -5,6 +5,8 @@ import http from 'node:http'
 import path from 'node:path'
 import { normalizeBot } from '../src/core/config.ts'
 import { BotServer, paths } from '../src/core/server.ts'
+import { ConversationStore } from '../src/core/conversations.ts'
+import { UserStore } from '../src/core/users.ts'
 import { FakeOrca, freePort, tmpDir, waitFor } from './helpers.ts'
 
 let orca: FakeOrca
@@ -225,6 +227,191 @@ test('áudio: transcrição via endpoint falso, texto com prefixo; falhas não m
   const cb = (await call(baseB, 'POST', '/api/conversations', tokB, {})).json.conversation.id
   assert.equal((await call(baseB, 'POST', `/api/conversations/${cb}/audio`, tokB, Buffer.from('x'), { 'Content-Type': 'audio/webm' })).status, 400)
   assert.equal(orca.sent.length, sentBefore)
+})
+
+test('áudio de arquivo (celular): extensão do nome vai para o provedor; 3GP/AMR recusado; limite de tamanho', async () => {
+  const tok = a.users.add('Celular').token
+  const c = (await call(baseA, 'POST', '/api/conversations', tok, {})).json.conversation.id
+  fakeAudioHits = []
+  const r = await call(baseA, 'POST', `/api/conversations/${c}/audio`, tok, Buffer.from('m4a-bytes'), {
+    'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent('Gravação 1.m4a')
+  })
+  assert.equal(r.status, 202, r.text)
+  await replyOf(baseA, tok, c)
+  assert.match(fakeAudioHits[0].body, /name="file"; filename="voz\.m4a"\r\nContent-Type: audio\/mp4\r\n\r\nm4a-bytes/)
+  // Safari grava em audio/mp4 sem nome.
+  const s2 = await call(baseA, 'POST', `/api/conversations/${c}/audio`, tok, Buffer.from('mp4'), { 'Content-Type': 'audio/mp4' })
+  assert.equal(s2.status, 202, s2.text)
+  assert.match(fakeAudioHits[1].body, /filename="voz\.m4a"/)
+  const bad = await call(baseA, 'POST', `/api/conversations/${c}/audio`, tok, Buffer.from('x'), { 'Content-Type': 'audio/3gpp', 'X-Filename': 'rec.3gp' })
+  assert.equal(bad.status, 415)
+  assert.match(bad.json.error, /3GP\/AMR/)
+  assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/audio`, tok, Buffer.alloc(2000), { 'X-Filename': 'big.mp3' })).status, 413)
+  assert.equal(fakeAudioHits.length, 2)
+})
+
+async function detailOf(base: string, token: string, id: string) {
+  return (await call(base, 'GET', `/api/conversations/${id}`, token)).json
+}
+
+test('fila: enfileira enquanto o bot responde, edita, apaga, reordena e sai em ordem depois do turno', async () => {
+  const tok = a.users.add('Fila').token
+  const c = (await call(baseA, 'POST', '/api/conversations', tok, {})).json.conversation.id
+  orca.delayMs = 400
+  try {
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/messages`, tok, { text: 'um' })).status, 202)
+    const q = async (text: string) => {
+      const r = await call(baseA, 'POST', `/api/conversations/${c}/queue`, tok, { text })
+      assert.equal(r.status, 201, r.text)
+      assert.equal(r.json.queued, true)
+      return r.json.itemId as string
+    }
+    const dois = await q('dois')
+    const tres = await q('tres')
+    const quatro = await q('quatro')
+    let d = await detailOf(baseA, tok, c)
+    assert.deepEqual(d.queue.map((x: any) => [x.text, x.state]), [['dois', 'queued'], ['tres', 'queued'], ['quatro', 'queued']])
+    assert.equal(d.maxQueue, 20)
+
+    // Dono: só a dona da conversa vê e mexe na fila.
+    assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/queue`, tokA2)).status, 404)
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/queue`, tokA2, { text: 'intruso' })).status, 404)
+    assert.equal((await call(baseA, 'PATCH', `/api/conversations/${c}/queue/${tres}`, tokA2, { text: 'x' })).status, 404)
+    assert.equal((await call(baseA, 'DELETE', `/api/conversations/${c}/queue/${tres}`, tokA2)).status, 404)
+    assert.equal((await call(baseB, 'GET', `/api/conversations/${c}/queue`, tokB)).status, 404)
+
+    // Editar, limite de tamanho, item inexistente, reordenar, apagar.
+    assert.equal((await call(baseA, 'PATCH', `/api/conversations/${c}/queue/${tres}`, tok, { text: 'tres editado' })).status, 200)
+    assert.equal((await call(baseA, 'PATCH', `/api/conversations/${c}/queue/${tres}`, tok, { text: 'x'.repeat(51) })).status, 413)
+    assert.equal((await call(baseA, 'PATCH', `/api/conversations/${c}/queue/q_naoexiste`, tok, { text: 'x' })).status, 404)
+    const moved = await call(baseA, 'PATCH', `/api/conversations/${c}/queue/${tres}`, tok, { move: 'up' })
+    assert.deepEqual(moved.json.queue.map((x: any) => x.text), ['tres editado', 'dois', 'quatro'])
+    assert.equal((await call(baseA, 'DELETE', `/api/conversations/${c}/queue/${quatro}`, tok)).status, 200)
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/queue`, tok, { text: 'z'.repeat(51) })).status, 413)
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/queue`, tok, { text: '  ' })).status, 400)
+    void dois
+
+    // Drena sozinho, em ordem, um por turno.
+    d = await waitFor(async () => {
+      const x = await detailOf(baseA, tok, c)
+      return !x.pending && x.queue.length === 0 && x.messages.filter((m: any) => m.role === 'assistant').length === 3 ? x : null
+    }, 8000)
+    assert.deepEqual(d.messages.filter((m: any) => m.role === 'user').map((m: any) => m.text), ['um', 'tres editado', 'dois'])
+    assert.deepEqual(d.messages.filter((m: any) => m.role === 'assistant').map((m: any) => m.text), ['eco: um', 'eco: tres editado', 'eco: dois'])
+    assert.ok(!orca.sent.some((x) => x.endsWith('\nquatro')))
+    // Item que já saiu não pode mais ser editado.
+    assert.equal((await call(baseA, 'PATCH', `/api/conversations/${c}/queue/${dois}`, tok, { text: 'tarde' })).status, 404)
+  } finally {
+    orca.delayMs = 0
+  }
+})
+
+test('fila: limite de itens, aviso de limite por minuto no item, anexos presos ao item', async () => {
+  const tok = a.users.add('Cheia').token
+  const c = (await call(baseA, 'POST', '/api/conversations', tok, {})).json.conversation.id
+  orca.delayMs = 150
+  try {
+    // 4 mensagens por minuto: 1 direta + 3 da fila saem; a 4ª da fila fica com aviso.
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/messages`, tok, { text: 'm0' })).status, 202)
+    for (const t of ['q1', 'q2', 'q3', 'q4']) assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/queue`, tok, { text: t })).status, 201)
+    const d = await waitFor(async () => {
+      const x = await detailOf(baseA, tok, c)
+      return !x.pending && x.queue.length === 1 && x.queue[0].warning ? x : null
+    }, 8000)
+    assert.equal(d.queue[0].text, 'q4')
+    assert.equal(d.queue[0].state, 'queued')
+    assert.match(d.queue[0].warning, /Limite de mensagens por minuto/)
+    // Enche a fila até o máximo: o próximo é recusado.
+    for (let i = 1; i < 20; i++) assert.equal((await call(baseA, 'POST', `/api/conversations/${c}/queue`, tok, { text: `f${i}` })).status, 201)
+    const full = await call(baseA, 'POST', `/api/conversations/${c}/queue`, tok, { text: 'demais' })
+    assert.equal(full.status, 429)
+    assert.match(full.json.error, /fila desta conversa está cheia/)
+  } finally {
+    orca.delayMs = 0
+  }
+
+  // Anexo num item da fila: some dos pendentes, não pode ir em outra mensagem, aparece no item.
+  const tok2 = a.users.add('AnexoFila').token
+  const c2 = (await call(baseA, 'POST', '/api/conversations', tok2, {})).json.conversation.id
+  orca.delayMs = 300
+  try {
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c2}/messages`, tok2, { text: 'oi' })).status, 202)
+    const up = await call(baseA, 'POST', `/api/conversations/${c2}/attachments`, tok2, Buffer.from('dados'), { 'X-Filename': 'n.txt' })
+    const att = up.json.attachment.id
+    const r = await call(baseA, 'POST', `/api/conversations/${c2}/queue`, tok2, { text: 'veja', attachmentIds: [att] })
+    assert.equal(r.status, 201)
+    assert.deepEqual(r.json.queue[0].attachments, [{ id: att, name: 'n.txt', kind: 'file' }])
+    const d = await detailOf(baseA, tok2, c2)
+    assert.deepEqual(d.pendingAttachments, [])
+    assert.equal((await call(baseA, 'POST', `/api/conversations/${c2}/queue`, tok2, { text: 'de novo', attachmentIds: [att] })).status, 400)
+    const done = await waitFor(async () => {
+      const x = await detailOf(baseA, tok2, c2)
+      return !x.pending && x.queue.length === 0 && x.messages.length === 4 ? x : null
+    }, 8000)
+    assert.equal(done.messages[2].attachments[0].id, att)
+    assert.match(orca.sent.at(-1)!, /n\.txt/)
+  } finally {
+    orca.delayMs = 0
+  }
+})
+
+test('fila: depois de reiniciar, itens na fila continuam e um item "sending" vira erro (nunca reenvia)', async () => {
+  const dir = tmpDir('hb-restart-')
+  const { user } = new UserStore(paths(dir).users).add('Volta')
+  const store = new ConversationStore(paths(dir).conversations)
+  const c = store.create(user.id)
+  const now = new Date().toISOString()
+  c.queue.push({ id: 'q_meio', text: 'estava saindo', attachmentIds: [], state: 'sending', createdAt: now })
+  c.queue.push({ id: 'q_fila', text: 'ainda na fila', attachmentIds: [], state: 'queued', createdAt: now })
+  store.save(c)
+  const port = await freePort()
+  const srv = new BotServer(normalizeBot({ id: 'botr', name: 'BotR', port }), { orca, dataDir: dir, getAudioKey: () => null, pollMs: 10 })
+  await srv.start()
+  try {
+    const conv = srv.store.all()[0]
+    await waitFor(async () => (!conv.pending && conv.messages.some((m) => m.role === 'assistant') ? true : null))
+    assert.deepEqual(conv.queue.map((q) => [q.id, q.state]), [['q_meio', 'error']])
+    assert.match(conv.queue[0].error!, /reiniciou/)
+    assert.ok(orca.sent.some((x) => x.endsWith('\nainda na fila')))
+    assert.ok(!orca.sent.some((x) => x.endsWith('\nestava saindo')))
+  } finally {
+    await srv.stop()
+  }
+})
+
+test('imagem anexada: só a dona da conversa baixa; tipo da lista, no-store, nosniff; caminho fora da pasta = 404', async () => {
+  const { user, token: tok } = a.users.add('Foto')
+  const c = (await call(baseA, 'POST', '/api/conversations', tok, {})).json.conversation.id
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('resto')])
+  const img = (await call(baseA, 'POST', `/api/conversations/${c}/attachments`, tok, png, { 'X-Filename': 'f.png', 'Content-Type': 'image/png' })).json.attachment
+  const txt = (await call(baseA, 'POST', `/api/conversations/${c}/attachments`, tok, Buffer.from('t'), { 'X-Filename': 't.txt' })).json.attachment
+  const res = await fetch(`${baseA}/api/conversations/${c}/attachments/${img.id}`, { headers: { Authorization: `Bearer ${tok}` } })
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'image/png')
+  assert.equal(res.headers.get('cache-control'), 'private, no-store')
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), png)
+  // Outra pessoa do mesmo bot, sem token, outro bot: 404/401.
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/${img.id}`, tokA2)).status, 404)
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/${img.id}`)).status, 401)
+  assert.equal((await call(baseB, 'GET', `/api/conversations/${c}/attachments/${img.id}`, tokB)).status, 404)
+  // Arquivo que não é imagem e id inexistente: 404.
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/${txt.id}`, tok)).status, 404)
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/a_nada`, tok)).status, 404)
+  // Caminho adulterado para fora da pasta da conversa (ou SVG): 404, nada é lido.
+  const conv = a.store.getOwned(c, user.id)!
+  const att = conv.attachments.find((x) => x.id === img.id)!
+  const original = att.path
+  const outside = path.join(tmpDir('hb-fora-'), 'x.png')
+  fs.writeFileSync(outside, png)
+  att.path = outside
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/${img.id}`, tok)).status, 404)
+  att.path = path.join(path.dirname(original), '..', path.basename(original))
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/${img.id}`, tok)).status, 404)
+  att.path = original.replace(/\.png$/, '.svg')
+  fs.writeFileSync(att.path, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+  assert.equal((await call(baseA, 'GET', `/api/conversations/${c}/attachments/${img.id}`, tok)).status, 404)
+  att.path = original
 })
 
 test('link revogado deixa de funcionar na hora', async () => {

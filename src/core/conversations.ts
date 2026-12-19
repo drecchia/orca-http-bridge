@@ -7,7 +7,19 @@ import type { BotConfig } from './config.ts'
 import type { OrcaClient, ReadEntry } from './orca.ts'
 
 export type Attachment = { id: string; kind: 'image' | 'file'; name: string; path: string; size: number; createdAt: string; messageId?: string }
-export type Message = { id: string; role: 'user' | 'assistant' | 'error'; text: string; at: string; attachments?: { name: string; kind: string }[] }
+export type Message = { id: string; role: 'user' | 'assistant' | 'error'; text: string; at: string; attachments?: { id?: string; name: string; kind: string }[] }
+// Fila da conversa: o que a pessoa mandou enquanto o bot respondia. Sai em ordem quando o turno acaba.
+// 'sending' só aparece se o servidor caiu no meio do envio: vira 'error' na volta (nunca reenviamos sozinhos).
+export type QueueItem = {
+  id: string
+  text: string
+  attachmentIds: string[]
+  state: 'queued' | 'sending' | 'error'
+  error?: string
+  warning?: string // ex.: esperando o limite por minuto (continua na fila)
+  voice?: boolean // transcrição de áudio: pode passar de maxMessageChars
+  createdAt: string
+}
 export type Conversation = {
   id: string
   ownerId: string
@@ -21,6 +33,7 @@ export type Conversation = {
   follow: { marker: string; seen: number; until: number; lastCheck: number; working: boolean } | null
   messages: Message[]
   attachments: Attachment[]
+  queue: QueueItem[]
 }
 
 const ID_RE = /^c_[A-Za-z0-9_-]{6,30}$/
@@ -35,7 +48,9 @@ export class ConversationStore {
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith('.json')) continue
       const c = readJson<Conversation | null>(path.join(dir, f), null)
-      if (c && ID_RE.test(c.id)) this.items.set(c.id, c)
+      if (!c || !ID_RE.test(c.id)) continue
+      if (!Array.isArray(c.queue)) c.queue = [] // conversas antigas, sem fila
+      this.items.set(c.id, c)
     }
   }
 
@@ -56,7 +71,7 @@ export class ConversationStore {
 
   create(ownerId: string): Conversation {
     const now = new Date().toISOString()
-    const c: Conversation = { id: randomId('c_', 9), ownerId, title: 'Nova conversa', createdAt: now, lastActivityAt: now, orcaChatId: null, pending: null, follow: null, messages: [], attachments: [] }
+    const c: Conversation = { id: randomId('c_', 9), ownerId, title: 'Nova conversa', createdAt: now, lastActivityAt: now, orcaChatId: null, pending: null, follow: null, messages: [], attachments: [], queue: [] }
     this.items.set(c.id, c)
     this.save(c)
     return c
@@ -157,14 +172,32 @@ export class BotBridge {
   pollMs: number
   followCheckMs: number
   onEvent: (msg: string) => void
+  onTurnEnd: (c: Conversation) => void
 
-  constructor(bot: BotConfig, orca: OrcaClient, store: ConversationStore, opts: { pollMs?: number; followCheckMs?: number; onEvent?: (msg: string) => void } = {}) {
+  constructor(
+    bot: BotConfig,
+    orca: OrcaClient,
+    store: ConversationStore,
+    opts: { pollMs?: number; followCheckMs?: number; onEvent?: (msg: string) => void; onTurnEnd?: (c: Conversation) => void } = {}
+  ) {
     this.bot = bot
     this.orca = orca
     this.store = store
     this.pollMs = opts.pollMs ?? 2000
     this.followCheckMs = opts.followCheckMs ?? 4000
     this.onEvent = opts.onEvent ?? (() => {})
+    this.onTurnEnd = opts.onTurnEnd ?? (() => {})
+    // Item da fila que estava saindo quando o servidor caiu: pode ter chegado ao bot. Não reenvia.
+    for (const c of store.all()) {
+      let changed = false
+      for (const q of c.queue) {
+        if (q.state !== 'sending') continue
+        q.state = 'error'
+        q.error = 'O servidor reiniciou durante o envio: pode ter chegado ao bot. Edite para reenviar ou apague.'
+        changed = true
+      }
+      if (changed) store.save(c)
+    }
     // Turnos interrompidos por um reinício: marca erro e tenta recuperar a resposta depois.
     for (const c of store.all()) {
       if (!c.pending) continue
@@ -186,7 +219,7 @@ export class BotBridge {
     const marker = randomId('', 6)
     const now = new Date().toISOString()
     for (const a of atts) a.messageId = messageId
-    c.messages.push({ id: messageId, role: 'user', text, at: now, attachments: atts.map((a) => ({ name: a.name, kind: a.kind })) })
+    c.messages.push({ id: messageId, role: 'user', text, at: now, attachments: atts.map((a) => ({ id: a.id, name: a.name, kind: a.kind })) })
     if (this.bot.conversations.autoTitle && c.title === 'Nova conversa') {
       const base = (text.trim() || atts[0]?.name || '').replace(/\s+/g, ' ')
       if (base) c.title = base.length > 40 ? `${base.slice(0, 40)}…` : base
@@ -239,6 +272,7 @@ export class BotBridge {
       c.lastActivityAt = new Date().toISOString()
       this.store.save(c)
     }
+    this.onTurnEnd(c)
   }
 
   private async createChat(c: Conversation, body: string): Promise<void> {
