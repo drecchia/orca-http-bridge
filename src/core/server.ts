@@ -22,6 +22,7 @@ export type BotServerDeps = {
   transcribe?: (p: TranscribeParams) => Promise<string>
   publicDir?: string
   pollMs?: number
+  followCheckMs?: number
   onEvent?: (msg: string) => void // eventos sem texto do usuário, para o log do plugin
 }
 
@@ -68,7 +69,7 @@ export class BotServer {
     fs.mkdirSync(path.dirname(this.dirs.log), { recursive: true })
     this.users = new UserStore(this.dirs.users)
     this.store = new ConversationStore(this.dirs.conversations)
-    this.bridge = new BotBridge(cfg, deps.orca, this.store, { pollMs: deps.pollMs, onEvent: deps.onEvent })
+    this.bridge = new BotBridge(cfg, deps.orca, this.store, { pollMs: deps.pollMs, followCheckMs: deps.followCheckMs, onEvent: deps.onEvent })
     this.msgLimiter = new RateLimiter(cfg.limits.messagesPerMinute)
     this.uploadLimiter = new RateLimiter(cfg.limits.messagesPerMinute * 5)
     this.publicDir = deps.publicDir ?? DEFAULT_PUBLIC_DIR
@@ -154,7 +155,8 @@ export class BotServer {
   private detail(c: Conversation) {
     return {
       ...this.summary(c),
-      late: !!c.late,
+      following: !!c.follow,
+      botWorking: !!c.follow?.working,
       messages: c.messages.map((m) => ({ id: m.id, role: m.role, text: m.text, at: m.at, attachments: m.attachments ?? [] })),
       // Anexos enviados e ainda não usados numa mensagem (para a página mostrar).
       pendingAttachments: c.attachments.filter((a) => !a.messageId).map((a) => ({ id: a.id, name: a.name, kind: a.kind, size: a.size }))
@@ -224,7 +226,7 @@ export class BotServer {
     const c = this.conv(m[1], user)
     const sub = m[2]
     if (!sub && method === 'GET') {
-      this.bridge.checkLate(c)
+      this.bridge.checkFollow(c)
       return sendJson(res, 200, this.detail(c))
     }
     if (sub === 'messages' && method === 'POST') {

@@ -16,8 +16,9 @@ export type Conversation = {
   lastActivityAt: string
   orcaChatId: string | null
   pending: { messageId: string; marker: string; startedAt: string } | null
-  // Resposta que chegou tarde (timeout ou reinício): tentamos ler de novo por um tempo.
-  late: { marker: string; until: number; lastCheck: number } | null
+  // Depois do turno, o bot pode mandar mais (ex.: um subagente terminou) ou responder tarde
+  // (timeout, reinício): lemos o chat de novo por um tempo e entregamos só as mensagens novas.
+  follow: { marker: string; seen: number; until: number; lastCheck: number; working: boolean } | null
   messages: Message[]
   attachments: Attachment[]
 }
@@ -55,7 +56,7 @@ export class ConversationStore {
 
   create(ownerId: string): Conversation {
     const now = new Date().toISOString()
-    const c: Conversation = { id: randomId('c_', 9), ownerId, title: 'Nova conversa', createdAt: now, lastActivityAt: now, orcaChatId: null, pending: null, late: null, messages: [], attachments: [] }
+    const c: Conversation = { id: randomId('c_', 9), ownerId, title: 'Nova conversa', createdAt: now, lastActivityAt: now, orcaChatId: null, pending: null, follow: null, messages: [], attachments: [] }
     this.items.set(c.id, c)
     this.save(c)
     return c
@@ -101,10 +102,9 @@ function stripQuiet(text: string): string | null {
   return t || null
 }
 
-// A última mensagem do assistente depois da mensagem do usuário com o nosso marcador.
-// null = ainda não há resposta final.
-export function extractReply(entries: ReadEntry[], state: string | null, marker: string): string | null {
-  if (state === 'working') return null
+// As mensagens do assistente depois da mensagem do usuário com o nosso marcador (até a próxima
+// mensagem do usuário). null = marcador ainda não aparece.
+export function repliesAfter(entries: ReadEntry[], marker: string): string[] | null {
   const tag = `[hb:${marker}]`
   let start = -1
   for (let i = entries.length - 1; i >= 0; i--) {
@@ -115,15 +115,23 @@ export function extractReply(entries: ReadEntry[], state: string | null, marker:
     }
   }
   if (start < 0) return null
-  let reply: string | null = null
+  const out: string[] = []
   for (let i = start + 1; i < entries.length; i++) {
     const e = entries[i]
     if (e.kind !== 'message') continue
     if (e.role === 'user') break
-    if (e.role === 'assistant' && typeof e.text === 'string' && e.text.trim()) reply = e.text
+    if (e.role === 'assistant' && typeof e.text === 'string' && e.text.trim()) out.push(e.text)
   }
-  if (reply === null) return null
-  return stripQuiet(reply) ?? '(o bot não respondeu)'
+  return out
+}
+
+// A mensagem final do turno: a última do assistente, quando o turno acabou e há algo além das
+// `skip` já entregues. `count` = quantas existem agora (para entregar só as novas depois).
+export function extractReply(entries: ReadEntry[], state: string | null, marker: string, skip = 0): { text: string; count: number } | null {
+  if (state === 'working') return null
+  const list = repliesAfter(entries, marker)
+  if (!list || list.length <= skip) return null
+  return { text: stripQuiet(list[list.length - 1]) ?? '(o bot não respondeu)', count: list.length }
 }
 
 class TurnError extends Error {
@@ -137,6 +145,9 @@ class TurnError extends Error {
 // Criar chats do mesmo bot do Orca em série: achamos o chat novo comparando listas.
 const createLocks = new Map<string, Mutex>()
 
+// Quanto tempo seguimos lendo o chat depois de um turno, à procura de mensagens extras do bot.
+const FOLLOW_MS = 15 * 60_000
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export class BotBridge {
@@ -144,18 +155,20 @@ export class BotBridge {
   orca: OrcaClient
   store: ConversationStore
   pollMs: number
+  followCheckMs: number
   onEvent: (msg: string) => void
 
-  constructor(bot: BotConfig, orca: OrcaClient, store: ConversationStore, opts: { pollMs?: number; onEvent?: (msg: string) => void } = {}) {
+  constructor(bot: BotConfig, orca: OrcaClient, store: ConversationStore, opts: { pollMs?: number; followCheckMs?: number; onEvent?: (msg: string) => void } = {}) {
     this.bot = bot
     this.orca = orca
     this.store = store
     this.pollMs = opts.pollMs ?? 2000
+    this.followCheckMs = opts.followCheckMs ?? 4000
     this.onEvent = opts.onEvent ?? (() => {})
     // Turnos interrompidos por um reinício: marca erro e tenta recuperar a resposta depois.
     for (const c of store.all()) {
       if (!c.pending) continue
-      c.late = { marker: c.pending.marker, until: Date.now() + 24 * 3600_000, lastCheck: 0 }
+      c.follow = { marker: c.pending.marker, seen: 0, until: Date.now() + 24 * 3600_000, lastCheck: 0, working: false }
       c.pending = null
       c.messages.push({ id: randomId('m_'), role: 'error', text: 'O servidor reiniciou enquanto o bot respondia. Se a resposta chegar, ela aparece aqui.', at: new Date().toISOString() })
       store.save(c)
@@ -179,7 +192,7 @@ export class BotBridge {
       if (base) c.title = base.length > 40 ? `${base.slice(0, 40)}…` : base
     }
     c.pending = { messageId, marker, startedAt: now }
-    c.late = null
+    c.follow = null
     c.lastActivityAt = now
     this.store.save(c)
     const body = buildMessage({
@@ -211,7 +224,8 @@ export class BotBridge {
         if (w.status === 'refused' || w.status === 'fenced') throw new TurnError('O bot não aceitou a mensagem. Comece uma nova conversa.')
       }
       const reply = await this.pollReply(c.orcaChatId as string, marker, deadline)
-      c.messages.push({ id: randomId('m_'), role: 'assistant', text: reply, at: new Date().toISOString() })
+      c.messages.push({ id: randomId('m_'), role: 'assistant', text: reply.text, at: new Date().toISOString() })
+      c.follow = { marker, seen: reply.count, until: Date.now() + FOLLOW_MS, lastCheck: Date.now(), working: false }
       this.onEvent(`turno ok conv=${c.id} ms=${Date.now() - started}`)
     } catch (err) {
       const te = err instanceof TurnError ? err : null
@@ -219,7 +233,7 @@ export class BotBridge {
       const msg = te ? te.message : 'Erro ao falar com o bot. Tente de novo.'
       if (!te) this.onEvent(`turno falhou conv=${c.id}: ${(err as Error).message}`)
       c.messages.push({ id: randomId('m_'), role: 'error', text: timeout ? `${msg} Se a resposta chegar, ela aparece aqui.` : msg, at: new Date().toISOString() })
-      if (timeout && c.orcaChatId) c.late = { marker, until: Date.now() + 24 * 3600_000, lastCheck: Date.now() }
+      if (timeout && c.orcaChatId) c.follow = { marker, seen: 0, until: Date.now() + 24 * 3600_000, lastCheck: Date.now(), working: true }
     } finally {
       c.pending = null
       c.lastActivityAt = new Date().toISOString()
@@ -249,7 +263,7 @@ export class BotBridge {
     })
   }
 
-  private async pollReply(chatId: string, marker: string, deadline: number): Promise<string> {
+  private async pollReply(chatId: string, marker: string, deadline: number): Promise<{ text: string; count: number }> {
     for (;;) {
       const r = await this.orca.read(chatId, 100)
       const reply = extractReply(r.entries, r.state, marker)
@@ -259,26 +273,29 @@ export class BotBridge {
     }
   }
 
-  // Tenta achar uma resposta atrasada (no máximo uma leitura a cada 15 s por conversa).
-  checkLate(c: Conversation): void {
-    const late = c.late
-    if (!late || c.pending || !c.orcaChatId) return
+  // Mensagens que chegam depois do turno (ou tarde): no máximo uma leitura a cada 4 s por conversa.
+  checkFollow(c: Conversation): void {
+    const f = c.follow
+    if (!f || c.pending || !c.orcaChatId) return
     const now = Date.now()
-    if (now > late.until) {
-      c.late = null
+    if (now > f.until) {
+      c.follow = null
       this.store.save(c)
       return
     }
-    if (now - late.lastCheck < 15_000) return
-    late.lastCheck = now
+    if (now - f.lastCheck < this.followCheckMs) return
+    f.lastCheck = now
     this.orca.read(c.orcaChatId, 100).then(
       (r) => {
-        const reply = extractReply(r.entries, r.state, late.marker)
-        if (reply === null || c.late !== late) return
-        c.messages.push({ id: randomId('m_'), role: 'assistant', text: reply, at: new Date().toISOString() })
-        c.late = null
-        c.lastActivityAt = new Date().toISOString()
-        this.store.save(c)
+        if (c.follow !== f) return
+        f.working = r.state === 'working'
+        const reply = extractReply(r.entries, r.state, f.marker, f.seen)
+        if (reply) {
+          c.messages.push({ id: randomId('m_'), role: 'assistant', text: reply.text, at: new Date().toISOString() })
+          f.seen = reply.count
+          c.lastActivityAt = new Date().toISOString()
+          this.store.save(c)
+        }
       },
       () => {}
     )

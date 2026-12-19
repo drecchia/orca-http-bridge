@@ -57,11 +57,14 @@ test('extractReply: pega a última resposta depois do marcador e espera o turno 
     { kind: 'tool', text: 'Read' },
     { kind: 'message', role: 'assistant', text: 'final' }
   ]
-  assert.equal(extractReply(entries, 'done', 'bbb'), 'final')
+  assert.deepEqual(extractReply(entries, 'done', 'bbb'), { text: 'final', count: 2 })
+  assert.equal(extractReply(entries, 'done', 'bbb', 2), null)
+  entries.push({ kind: 'message', role: 'assistant', text: 'depois do subagente' })
+  assert.deepEqual(extractReply(entries, 'done', 'bbb', 2), { text: 'depois do subagente', count: 3 })
   assert.equal(extractReply(entries, 'working', 'bbb'), null)
   assert.equal(extractReply(entries, 'done', 'zzz'), null)
   assert.equal(extractReply(entries.slice(0, 3), 'done', 'bbb'), null)
-  assert.equal(extractReply([{ kind: 'message', role: 'user', text: '[hb:c]' }, { kind: 'message', role: 'assistant', text: 'NO_REPLY' }], 'done', 'c'), '(o bot não respondeu)')
+  assert.equal(extractReply([{ kind: 'message', role: 'user', text: '[hb:c]' }, { kind: 'message', role: 'assistant', text: 'NO_REPLY' }], 'done', 'c')?.text, '(o bot não respondeu)')
 })
 
 test('buildMessage: instruções de resposta direta, memória só leitura e anexos', () => {

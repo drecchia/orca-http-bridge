@@ -151,7 +151,7 @@ function renderMessages() {
   if (atBottom || state.forceScroll) box.scrollTop = box.scrollHeight
   state.forceScroll = false
   $('conv-title').textContent = d ? d.title : ''
-  $('thinking').hidden = !(d && d.pending)
+  $('thinking').hidden = !(d && (d.pending || d.botWorking))
   updateComposer()
 }
 
@@ -160,9 +160,10 @@ function schedulePoll() {
   const d = state.detail
   if (!d) return
   if (d.pending) state.pollTimer = setTimeout(refreshCurrent, 2000)
-  else if (d.late && state.lateTries < 60) {
+  // Depois do turno o bot pode mandar mais (ex.: um subagente terminou): seguimos olhando por um tempo.
+  else if (d.following && state.lateTries < 240) {
     state.lateTries++
-    state.pollTimer = setTimeout(refreshCurrent, 5000)
+    state.pollTimer = setTimeout(refreshCurrent, d.botWorking ? 3000 : 5000)
   }
 }
 
@@ -173,7 +174,7 @@ async function refreshCurrent() {
     const before = state.detail
     const d = await api('GET', `/api/conversations/${encodeURIComponent(id)}`)
     if (state.current !== id) return
-    const changed = !before || before.messages.length !== d.messages.length || before.pending !== d.pending
+    const changed = !before || before.messages.length !== d.messages.length || before.pending !== d.pending || before.botWorking !== d.botWorking
     state.detail = d
     if (changed) {
       state.forceScroll = true
@@ -240,6 +241,7 @@ async function send(ev) {
   try {
     const id = await ensureConversation()
     await api('POST', `/api/conversations/${encodeURIComponent(id)}/messages`, { text, attachmentIds: state.chips.map((c) => c.id) })
+    state.lateTries = 0
     $('input').value = ''
     autoGrow()
     state.chips = []
@@ -335,6 +337,7 @@ async function toggleMic() {
     try {
       const id = await ensureConversation()
       await api('POST', `/api/conversations/${encodeURIComponent(id)}/audio`, blob, { 'Content-Type': blob.type || 'audio/webm' })
+      state.lateTries = 0
       showError('')
       await loadList()
       state.forceScroll = true

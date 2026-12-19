@@ -62,7 +62,7 @@ before(async () => {
     audio: { enabled: true, endpoint: `http://127.0.0.1:${audioPort}/v1/audio/transcriptions`, maxBytes: 1024 }
   })
   const cfgB = normalizeBot({ id: 'botb', name: 'BotB', port: pb, attachments: { files: { enabled: false } } })
-  a = new BotServer(cfgA, { orca, dataDir: tmpDir('hb-a-'), getAudioKey: () => audioKey, pollMs: 10 })
+  a = new BotServer(cfgA, { orca, dataDir: tmpDir('hb-a-'), getAudioKey: () => audioKey, pollMs: 10, followCheckMs: 10 })
   b = new BotServer(cfgB, { orca, dataDir: tmpDir('hb-b-'), getAudioKey: () => null, pollMs: 10 })
   await a.start()
   await b.start()
@@ -123,6 +123,19 @@ test('cria conversa, bot responde, histórico guardado; usuário B não vê a co
   assert.equal((await call(baseB, 'GET', `/api/conversations/${id}`, tokB)).status, 404)
   const listA = (await call(baseA, 'GET', '/api/conversations', tokA1)).json.conversations
   assert.ok(listA.some((c: any) => c.id === id))
+})
+
+test('mensagem extra do bot depois do turno (ex.: subagente) aparece na conversa', async () => {
+  const tok = a.users.add('Segue').token
+  const id = (await call(baseA, 'POST', '/api/conversations', tok, { text: 'abra o arquivo' })).json.conversation.id
+  const d = await replyOf(baseA, tok, id)
+  assert.equal(d.following, true)
+  orca.chats.at(-1)!.entries.push({ kind: 'message', role: 'assistant', text: 'resultado do subagente' })
+  const d2 = await waitFor(async () => {
+    const x = (await call(baseA, 'GET', `/api/conversations/${id}`, tok)).json
+    return x.messages.length === 3 ? x : null
+  })
+  assert.equal(d2.messages[2].text, 'resultado do subagente')
 })
 
 test('limite de tamanho da mensagem: 413', async () => {
