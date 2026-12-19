@@ -168,6 +168,15 @@ export class OrcaCli implements OrcaClient {
     return json.result
   }
 
+  async listBots(): Promise<{ id: string; name: string }[]> {
+    const { json } = await this.run(['bot', 'list', '--json'], 30_000)
+    const result = OrcaCli.check('orca bot list', json)
+    const bots: unknown[] = Array.isArray(result?.bots) ? result.bots : []
+    return bots
+      .filter((b: any) => typeof b?.id === 'string' && typeof b?.name === 'string')
+      .map((b: any) => ({ id: b.id, name: b.name }))
+  }
+
   async listChats(bot: string): Promise<ChatInfo[]> {
     const { json } = await this.run(['bot', 'chats', '--bot', bot, '--all', '--json'], 60_000)
     const result = OrcaCli.check('orca bot chats', json)

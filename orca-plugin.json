@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 2,
+  "id": "http-bridge",
+  "name": "HTTP Bridge",
+  "version": "0.1.0",
+  "description": "Converse com um bot do Orca por uma página web, estilo ChatGPT: um servidor HTTP por bot, link secreto por pessoa, várias conversas, anexos e voz.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "http-bridge",
+        "title": "HTTP",
+        "icon": "globe",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "secrets:own" },
+    { "kind": "workspace:read" }
+  ]
+}
