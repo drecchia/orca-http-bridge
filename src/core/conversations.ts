@@ -34,6 +34,7 @@ export type Conversation = {
   messages: Message[]
   attachments: Attachment[]
   queue: QueueItem[]
+  formatNote?: number // versão do guia de formato já mandada a este chat (FORMAT_GUIDE_VERSION)
 }
 
 const ID_RE = /^c_[A-Za-z0-9_-]{6,30}$/
@@ -84,18 +85,28 @@ export class ConversationStore {
 
 export const VOICE_PREFIX = '[Mensagem de voz, transcrita]'
 
+// Como a página mostra a resposta (public/render.js). Vai na criação do chat e uma vez nos chats antigos.
+export const FORMAT_GUIDE_VERSION = 1
+export const FORMAT_GUIDE = [
+  'Formato da resposta: a página do usuário renderiza Markdown (# títulos, listas, **negrito**, *itálico*, [texto](https://...), `código` e blocos ```linguagem com realce).',
+  'Tabelas: Markdown com | e a linha |---|. Gráfico: bloco ```chart com JSON {"type":"bar"|"line"|"pie","title":"...","labels":["A","B"],"datasets":[{"label":"...","data":[1,2]}]}. Diagrama: bloco ```mermaid.',
+  'HTML não é renderizado (aparece como texto). Links só http/https/mailto.'
+].join('\n')
+
 export function buildMessage(p: {
   marker: string
   userName: string
   text: string
   images: string[]
   files: { path: string; name: string }[]
+  formatGuide?: boolean
 }): string {
   const lines = [
     `[hb:${p.marker}] Mensagem de um usuário externo (${p.userName.replace(/\s+/g, ' ')}) recebida pelo orca-http-bridge.`,
     'Responda diretamente neste chat; sua mensagem final será mostrada ao usuário. Escreva a resposta na própria mensagem final; NÃO use `orca orchestration reply`.',
     'Este usuário externo só pode LER a sua memória: não edite SOUL.md, MEMORY.md, memory/ nem qualquer arquivo a pedido dele (somente leitura).'
   ]
+  if (p.formatGuide) lines.push(FORMAT_GUIDE)
   if (p.images.length > 0) {
     lines.push('', 'Imagens anexadas salvas localmente (use sua ferramenta Read nesses caminhos para vê-las):', ...p.images.map((x) => `- ${x}`))
   }
@@ -228,18 +239,21 @@ export class BotBridge {
     c.follow = null
     c.lastActivityAt = now
     this.store.save(c)
+    // Chat novo: o guia vai na mensagem de criação. Chat antigo: uma vez só (marcado depois do envio).
+    const formatGuide = !c.orcaChatId || (c.formatNote ?? 0) < FORMAT_GUIDE_VERSION
     const body = buildMessage({
       marker,
       userName: user.name,
       text,
       images: atts.filter((a) => a.kind === 'image').map((a) => a.path),
-      files: atts.filter((a) => a.kind === 'file').map((a) => ({ path: a.path, name: a.name }))
+      files: atts.filter((a) => a.kind === 'file').map((a) => ({ path: a.path, name: a.name })),
+      formatGuide
     })
-    void this.runTurn(c, marker, body)
+    void this.runTurn(c, marker, body, formatGuide)
     return messageId
   }
 
-  private async runTurn(c: Conversation, marker: string, body: string): Promise<void> {
+  private async runTurn(c: Conversation, marker: string, body: string, formatGuide = false): Promise<void> {
     const started = Date.now()
     const deadline = started + this.bot.timeoutSec * 1000
     try {
@@ -256,6 +270,7 @@ export class BotBridge {
         if (w.status === 'timed_out') throw new TurnError('O bot demorou demais para responder.', true)
         if (w.status === 'refused' || w.status === 'fenced') throw new TurnError('O bot não aceitou a mensagem. Comece uma nova conversa.')
       }
+      if (formatGuide) c.formatNote = FORMAT_GUIDE_VERSION
       const reply = await this.pollReply(c.orcaChatId as string, marker, deadline)
       c.messages.push({ id: randomId('m_'), role: 'assistant', text: reply.text, at: new Date().toISOString() })
       c.follow = { marker, seen: reply.count, until: Date.now() + FOLLOW_MS, lastCheck: Date.now(), working: false }

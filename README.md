@@ -97,6 +97,19 @@ O servidor relê `users.json` quando ele muda: não precisa reiniciar.
 - O histórico (texto do usuário + resposta final do bot) fica em `conversations/<id>.json`, gravado de forma atômica. Ferramentas do bot não aparecem.
 - A API é assíncrona (a página consulta a cada 2 s) porque o túnel da Cloudflare corta requisições em ~100 s.
 
+## Formato das respostas (Markdown, gráficos, diagramas)
+
+A página renderiza a resposta do bot (`public/render.js`):
+
+- **Markdown**: títulos, listas (também aninhadas), **negrito**, *itálico*, ~~riscado~~, citações, links, `código` e blocos ```` ```linguagem ```` com realce (js/ts, python, bash/yaml, sql, json, css, c/java/go/rust...). Tabelas Markdown viram tabelas HTML.
+- **Gráfico**: bloco ```` ```chart ```` com JSON `{"type":"bar"|"line"|"pie","title":"...","labels":["A","B"],"datasets":[{"label":"...","data":[1,2]}]}`. A página desenha em SVG, com código próprio (sem Chart.js). Até 8 séries e 200 pontos.
+- **Diagrama**: bloco ```` ```mermaid ````. O mermaid (`public/vendor/mermaid.min.js`, versão e sha256 em `public/vendor/README.md`) só é baixado quando aparece um bloco desses.
+- Se o gráfico ou o diagrama não der certo, a página mostra o bloco como código, com um aviso.
+
+Como o bot aprende: a mensagem que cria o chat leva um guia curto desse formato. Conversas antigas recebem o guia uma vez, na próxima mensagem (marca `formatNote` em `conversations/<id>.json`).
+
+Segurança: a resposta do bot é tratada como não confiável. O renderizador só cria elementos com nomes fixos (`createElement`/`createElementNS`) e põe texto com `textContent`; nunca usa `innerHTML` com texto do bot nem `eval`. HTML na resposta (`<script>`, `<img onerror>`, `<iframe>`) aparece como texto. Links só `http`/`https`/`mailto`, com `target="_blank" rel="noopener noreferrer nofollow"`; `javascript:` e outros viram texto. A SVG do mermaid vira um `<img>` (`blob:`), onde SVG não roda script. O CSP continua `script-src 'self'; style-src 'self'` (sem `unsafe-inline`/`unsafe-eval`).
+
 ## Fila de mensagens
 
 A pessoa pode mandar várias mensagens seguidas, sem esperar o bot. O que ela manda enquanto o bot responde vai para a **fila daquela conversa**:

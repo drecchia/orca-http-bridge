@@ -90,3 +90,30 @@ body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
   .sidebar.open { transform: none; }
   .only-mobile { display: inline-block; }
 }
+/* Resposta do bot renderizada (public/render.js) */
+.msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { margin: 10px 0 6px; line-height: 1.25; }
+.msg h1 { font-size: 1.35em; } .msg h2 { font-size: 1.2em; } .msg h3 { font-size: 1.08em; } .msg h4, .msg h5, .msg h6 { font-size: 1em; }
+.msg ul, .msg ol { margin: 4px 0 6px; padding-left: 22px; }
+.msg li { margin: 2px 0; }
+.msg li > p { margin: 0 0 4px; }
+.msg blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid #d0d7de; color: #57606a; }
+.msg hr { border: 0; border-top: 1px solid #e3e5e8; margin: 10px 0; }
+.msg a { color: #0969da; }
+.msg .table-wrap { overflow-x: auto; margin: 6px 0; }
+.msg table { border-collapse: collapse; font-size: 14px; }
+.msg th, .msg td { border: 1px solid #d0d7de; padding: 4px 8px; text-align: left; vertical-align: top; }
+.msg th { background: #f6f8fa; }
+.msg .al-center { text-align: center; } .msg .al-right { text-align: right; }
+.msg .code-block { margin: 6px 0; }
+.msg .code-block pre { margin: 0; }
+.msg .hl-k { color: #ff7b72; } .msg .hl-s { color: #a5d6ff; } .msg .hl-c { color: #8b949e; font-style: italic; } .msg .hl-n { color: #79c0ff; }
+.msg .render-note { font-size: 12px; color: #6b4500; background: #fff4e5; border-radius: 6px 6px 0 0; padding: 3px 8px; }
+.msg .mermaid-pending pre { opacity: 0.7; }
+.msg figure { margin: 6px 0; }
+.msg .chart-svg { width: 100%; max-width: 640px; height: auto; display: block; background: #fff; }
+.chart-svg .chart-title { font: 600 15px system-ui, sans-serif; fill: #1f2328; }
+.chart-svg .chart-label { font: 12px system-ui, sans-serif; fill: #57606a; }
+.chart-svg .chart-pie-label { font: 600 12px system-ui, sans-serif; fill: #fff; }
+.chart-svg .chart-grid { stroke: #eaeef2; stroke-width: 1; }
+.chart-svg .chart-axis { stroke: #8c959f; stroke-width: 1; }
+.msg .mermaid-figure img { max-width: 100%; height: auto; display: block; background: #fff; }

@@ -43,47 +43,6 @@ function showError(msg) {
   el.hidden = !msg
 }
 
-// --- Markdown básico, montado com nós DOM (sem innerHTML) ---
-function inline(parent, text) {
-  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g
-  let last = 0
-  let m
-  while ((m = re.exec(text))) {
-    if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)))
-    const tok = m[0]
-    const el = document.createElement(tok.startsWith('`') ? 'code' : 'strong')
-    el.textContent = tok.startsWith('`') ? tok.slice(1, -1) : tok.slice(2, -2)
-    parent.appendChild(el)
-    last = m.index + tok.length
-  }
-  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)))
-}
-
-function renderRich(text) {
-  const frag = document.createDocumentFragment()
-  const parts = String(text).split(/```[^\n]*\n?/)
-  parts.forEach((part, i) => {
-    if (i % 2 === 1) {
-      const pre = document.createElement('pre')
-      const code = document.createElement('code')
-      code.textContent = part.replace(/\n$/, '')
-      pre.appendChild(code)
-      frag.appendChild(pre)
-      return
-    }
-    for (const para of part.split(/\n{2,}/)) {
-      if (!para.trim()) continue
-      const p = document.createElement('p')
-      para.split('\n').forEach((line, j) => {
-        if (j > 0) p.appendChild(document.createElement('br'))
-        inline(p, line)
-      })
-      frag.appendChild(p)
-    }
-  })
-  return frag
-}
-
 // --- Conversas ---
 function convButton(c) {
   const b = document.createElement('button')
@@ -187,7 +146,8 @@ function closeViewer() {
 function msgEl(role, text, attachments) {
   const div = document.createElement('div')
   div.className = `msg ${role}`
-  if (role === 'assistant') div.appendChild(renderRich(text))
+  // Resposta do bot: Markdown, gráficos e diagramas (public/render.js; só nós DOM, nunca innerHTML).
+  if (role === 'assistant') div.appendChild(HBRender.render(document, text))
   else {
     // Texto do usuário e erros: texto puro, quebras de linha preservadas.
     String(text).split('\n').forEach((line, i) => {
@@ -209,6 +169,7 @@ function renderMessages() {
   if (d) for (const m of d.messages) nodes.push(msgEl(m.role, m.text, m.attachments))
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80
   box.replaceChildren(...nodes)
+  HBRender.enhance(document, box)
   if (atBottom || state.forceScroll) box.scrollTop = box.scrollHeight
   state.forceScroll = false
   $('conv-title').textContent = d ? d.title : ''

@@ -27,7 +27,7 @@ export type BotServerDeps = {
 }
 
 const DEFAULT_PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
-const STATIC_FILES = new Set(['index.html', 'app.js', 'style.css'])
+const STATIC_FILES = new Set(['index.html', 'app.js', 'render.js', 'style.css', 'vendor/mermaid.min.js'])
 const JSON_LIMIT = 256 * 1024
 const MAX_ATTACHMENTS_PER_CONVERSATION = 200
 export const MAX_QUEUE = 20 // itens na fila por conversa

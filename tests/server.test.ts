@@ -379,6 +379,45 @@ test('fila: depois de reiniciar, itens na fila continuam e um item "sending" vir
   }
 })
 
+test('guia de formato: vai na criação do chat, não se repete; conversa antiga recebe uma vez só', async () => {
+  const dir = tmpDir('hb-fmt-')
+  const users = new UserStore(paths(dir).users)
+  const { user, token } = users.add('Formato')
+  // Conversa antiga: chat já existe no Orca, sem a marca do guia.
+  const store = new ConversationStore(paths(dir).conversations)
+  const old = store.create(user.id)
+  const port = await freePort()
+  const srv = new BotServer(normalizeBot({ id: 'botf', name: 'BotF', port, limits: { messagesPerMinute: 20 } }), { orca, dataDir: dir, getAudioKey: () => null, pollMs: 10 })
+  await orca.createChat('BotF', `hb-${old.id}`, 'antes')
+  srv.store.all()[0].orcaChatId = orca.chats.at(-1)!.id
+  await srv.start()
+  const base = `http://127.0.0.1:${port}`
+  const guide = /Formato da resposta: a página do usuário renderiza Markdown[\s\S]*```chart[\s\S]*```mermaid/
+  const sendAndWait = async (id: string, text: string) => {
+    const n = orca.sent.length
+    assert.equal((await call(base, 'POST', `/api/conversations/${id}/messages`, token, { text })).status, 202)
+    await waitFor(async () => (orca.sent.length > n && !srv.store.all().find((c) => c.id === id)!.pending ? true : null))
+    return orca.sent.at(-1)!
+  }
+  try {
+    // Nova conversa: o guia vai na mensagem que cria o chat; a segunda não leva.
+    const created = await call(base, 'POST', '/api/conversations', token, { text: 'primeira' })
+    const id = created.json.conversation.id
+    await waitFor(async () => (!srv.store.all().find((c) => c.id === id)!.pending ? true : null))
+    const first = orca.sent.findLast((x) => x.endsWith('\nprimeira'))!
+    assert.match(first, guide)
+    assert.doesNotMatch(await sendAndWait(id, 'segunda'), /Formato da resposta/)
+    // Conversa antiga: guia na próxima mensagem, uma vez só, e a marca fica gravada.
+    assert.match(await sendAndWait(old.id, 'velha 1'), guide)
+    assert.doesNotMatch(await sendAndWait(old.id, 'velha 2'), /Formato da resposta/)
+    assert.equal(JSON.parse(fs.readFileSync(path.join(paths(dir).conversations, `${old.id}.json`), 'utf8')).formatNote, 1)
+    // O detalhe da conversa não expõe a marca.
+    assert.ok(!('formatNote' in (await call(base, 'GET', `/api/conversations/${old.id}`, token)).json))
+  } finally {
+    await srv.stop()
+  }
+})
+
 test('imagem anexada: só a dona da conversa baixa; tipo da lista, no-store, nosniff; caminho fora da pasta = 404', async () => {
   const { user, token: tok } = a.users.add('Foto')
   const c = (await call(baseA, 'POST', '/api/conversations', tok, {})).json.conversation.id
@@ -431,6 +470,17 @@ test('página, cabeçalhos de segurança, sem path traversal', async () => {
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff')
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer')
   assert.equal((await call(baseA, 'GET', '/static/app.js')).status, 200)
+  // Renderizador e mermaid servidos localmente; CSP sem 'unsafe-inline' nem 'unsafe-eval'.
+  assert.equal((await call(baseA, 'GET', '/static/render.js')).status, 200)
+  const mm = await fetch(baseA + '/static/vendor/mermaid.min.js')
+  assert.equal(mm.status, 200)
+  assert.match(mm.headers.get('content-type')!, /^text\/javascript/)
+  await mm.arrayBuffer()
+  assert.match(page.text, /<script src="\/static\/render\.js" defer><\/script>/)
+  assert.ok(!/unsafe-/.test(page.headers.get('content-security-policy')!))
+  assert.match(page.headers.get('content-security-policy')!, /script-src 'self';/)
+  assert.equal((await call(baseA, 'GET', '/static/vendor/..%2Fapp.js')).status, 404)
+  assert.equal((await call(baseA, 'GET', '/static/vendor/README.md')).status, 404)
   for (const p of ['/static/../package.json', '/static/..%2Fpackage.json', '/static/%2e%2e/src/core/server.ts', '/settings.json']) {
     assert.equal((await call(baseA, 'GET', p)).status, 404, p)
   }
