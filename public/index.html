@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Chat</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div id="denied" class="denied" hidden>
+    <h1>Acesso negado</h1>
+    <p id="denied-text">Este link é inválido ou foi revogado. Peça um link novo a quem te convidou.</p>
+  </div>
+  <div id="app" class="app" hidden>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <strong id="bot-name" class="bot-name">Bot</strong>
+        <button id="new-conv" class="btn primary" type="button">+ Nova conversa</button>
+      </div>
+      <nav id="conv-list" class="conv-list" aria-label="Conversas"></nav>
+      <details id="archived" class="archived" hidden>
+        <summary>Arquivadas</summary>
+        <nav id="archived-list" class="conv-list" aria-label="Conversas arquivadas"></nav>
+      </details>
+      <div id="me" class="me"></div>
+    </aside>
+    <main class="main">
+      <header class="main-head">
+        <button id="toggle-sidebar" class="btn ghost only-mobile" type="button" aria-label="Conversas">☰</button>
+        <span id="conv-title" class="conv-title"></span>
+      </header>
+      <section id="messages" class="messages" aria-live="polite"></section>
+      <div id="thinking" class="thinking" hidden><span class="dot"></span><span class="dot"></span><span class="dot"></span> pensando...</div>
+      <div id="error" class="error" role="alert" hidden></div>
+      <form id="composer" class="composer">
+        <div id="chips" class="chips"></div>
+        <div class="composer-row">
+          <input id="file-input" type="file" multiple hidden>
+          <button id="attach" class="btn ghost" type="button" title="Anexar imagem ou arquivo" hidden>📎</button>
+          <button id="mic" class="btn ghost" type="button" title="Gravar mensagem de voz" hidden>🎤</button>
+          <textarea id="input" rows="1" placeholder="Escreva sua mensagem…" autocomplete="off"></textarea>
+          <button id="send" class="btn primary" type="submit">Enviar</button>
+        </div>
+        <div id="counter" class="counter"></div>
+      </form>
+    </main>
+  </div>
+</body>
+</html>

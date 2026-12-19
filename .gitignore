@@ -1,0 +1,7 @@
+node_modules/
+.orca/
+settings.json
+users.json
+data/
+*.log
+.env

@@ -1,0 +1,38 @@
+{
+  "dataDir": "data",
+  "orca": { "cli": "" },
+  "audio": { "apiKeyEnv": "OPENROUTER_API_KEY" },
+  "defaults": {
+    "host": "127.0.0.1",
+    "timeoutSec": 300,
+    "limits": { "maxMessageChars": 4000, "messagesPerMinute": 6, "maxConversationsPerUser": 50 },
+    "conversations": { "archiveAfterDays": 14, "autoTitle": true },
+    "audio": { "enabled": false, "provider": "openrouter", "model": "", "endpoint": "", "maxSeconds": 120, "maxBytes": 10485760 },
+    "attachments": {
+      "images": { "enabled": true, "maxBytes": 8388608, "types": ["png", "jpg", "jpeg", "gif", "webp"] },
+      "files": { "enabled": true, "maxBytes": 10485760, "types": ["txt", "md", "csv", "json", "pdf", "docx", "xlsx", "pptx", "odt", "ods"] },
+      "maxPerMessage": 5
+    }
+  },
+  "bots": [
+    {
+      "id": "babyshark",
+      "name": "BabyShark",
+      "port": 8791,
+      "publicUrl": "https://babyshark.exemplo.com",
+      "displayName": "BabyShark",
+      "welcome": "Olá! Sou o BabyShark. Como posso ajudar?"
+    },
+    {
+      "id": "outro-bot",
+      "name": "OutroBot",
+      "port": 8792,
+      "publicUrl": "https://outro.exemplo.com",
+      "displayName": "Outro bot",
+      "welcome": "Olá!",
+      "limits": { "messagesPerMinute": 3 },
+      "audio": { "enabled": true, "apiKeyEnv": "OPENAI_API_KEY", "provider": "openai" },
+      "attachments": { "files": { "enabled": false } }
+    }
+  ]
+}
