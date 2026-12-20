@@ -1,368 +1,372 @@
-<!-- HERO: docs/images/hero.png (banner 1280x640, gerado depois). Quando existir, troque este comentário por:
-<p align="center"><img src="docs/images/hero.png" alt="orca-http-bridge: chat web para um bot do Orca" width="100%"></p>
--->
+<p align="center"><img src="docs/images/logo.png" alt="orca-http-bridge logo: an orca and a chat bubble" width="112"></p>
 
 <h1 align="center">orca-http-bridge</h1>
 
-<p align="center"><strong>Um chat web, estilo ChatGPT, para um bot do Orca. Mande um link secreto e a pessoa conversa pelo navegador.</strong></p>
+<p align="center"><strong>A ChatGPT-style web chat for an Orca bot. Send someone a secret link and they chat with the bot in their browser.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white" alt="Node 22.18 ou mais novo">
-  <img src="https://img.shields.io/badge/depend%C3%AAncias-zero-brightgreen" alt="Zero dependências em runtime">
-  <img src="https://img.shields.io/badge/TypeScript-sem%20build-3178C6?logo=typescript&logoColor=white" alt="TypeScript sem build">
-  <img src="https://img.shields.io/badge/Orca-%E2%89%A5%201.4.248-0b7285" alt="Orca 1.4.248 ou mais novo">
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white" alt="Node 22.18 or newer">
+  <img src="https://img.shields.io/badge/dependencies-zero-brightgreen" alt="Zero runtime dependencies">
+  <img src="https://img.shields.io/badge/TypeScript-no%20build-3178C6?logo=typescript&logoColor=white" alt="TypeScript, no build step">
+  <img src="https://img.shields.io/badge/Orca-%E2%89%A5%201.4.248-0b7285" alt="Orca 1.4.248 or newer">
 </p>
+
+<p align="center"><img src="docs/images/hero.jpg" alt="orca-http-bridge: a phone and a laptop with a chat, linked by a bridge to an orca wearing a headset" width="100%"></p>
+
+## What it is
+
+- **A web chat for outside people.** Each person gets a **secret link** and chats with an Orca bot in the browser, on a computer or a phone. No account, no app.
+- **Several conversations per person.** Each conversation is its own bot chat in Orca, with its own context. People only see their own conversations.
+- **One server per bot.** Runs as an Orca plugin (or in standalone mode), talks to Orca only through the official `orca` CLI, and has no npm dependencies.
+
+## Screenshots
 
 <p align="center">
-  <img src="docs/images/desktop-chat.png" alt="Página do chat no computador: lista de conversas à esquerda (Vendas do trimestre, Ideias de post, Resumo da reunião) e a resposta do bot com uma tabela Markdown e um gráfico de barras" width="100%">
+  <img src="docs/images/desktop-chat.png" alt="Chat page on a computer: conversation list on the left (Quarterly sales, Post ideas, Meeting summary) and the bot's reply with a Markdown table and a bar chart" width="100%">
 </p>
-
-## O que é
-
-- **Um chat web para pessoas de fora.** Cada pessoa recebe um **link secreto** e conversa com um bot do Orca pelo navegador, no computador ou no celular. Sem conta, sem app.
-- **Várias conversas por pessoa.** Cada conversa é um chat próprio do bot no Orca, com o seu contexto. A pessoa só vê as suas.
-- **Um servidor por bot.** Roda como plugin do Orca (ou em modo avulso), fala com o Orca só pela CLI oficial `orca` e não tem dependências npm.
-
-## Capturas de tela
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/mermaid.png" alt="Resposta do bot com um resumo em Markdown e um diagrama mermaid do fluxo de aprovação"></td>
-    <td width="50%"><img src="docs/images/queue.png" alt="Fila de mensagens: três mensagens esperando acima da caixa de texto, com botões para subir, descer, editar e apagar"></td>
+    <td width="50%"><img src="docs/images/mermaid.png" alt="Bot reply with a Markdown summary and a mermaid diagram of an approval flow"></td>
+    <td width="50%"><img src="docs/images/queue.png" alt="Message queue: three messages waiting above the text box, with buttons to move up, move down, edit and delete"></td>
   </tr>
   <tr>
-    <td align="center">Diagrama mermaid na resposta</td>
-    <td align="center">Fila: mande várias mensagens sem esperar</td>
+    <td align="center">Mermaid diagram in a reply</td>
+    <td align="center">Queue: send several messages without waiting</td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/mobile-chat.png" alt="Chat no celular: tabela e gráfico na resposta do bot" width="260"></td>
-    <td align="center"><img src="docs/images/mobile-menu.png" alt="Chat no celular com o menu de conversas aberto" width="260"></td>
-    <td align="center"><img src="docs/images/image-attachment.png" alt="Mensagem com a miniatura de uma imagem anexada e a resposta do bot" width="420"></td>
+    <td align="center"><img src="docs/images/mobile-chat.png" alt="Chat on a phone: table and chart in the bot's reply" width="260"></td>
+    <td align="center"><img src="docs/images/mobile-menu.png" alt="Chat on a phone with the conversation menu open" width="260"></td>
+    <td align="center"><img src="docs/images/image-attachment.png" alt="Message with an attached image thumbnail and the bot's reply" width="420"></td>
   </tr>
   <tr>
-    <td align="center">Celular</td>
-    <td align="center">Celular, menu aberto</td>
-    <td align="center">Imagem anexada</td>
+    <td align="center">Phone</td>
+    <td align="center">Phone, menu open</td>
+    <td align="center">Attached image</td>
   </tr>
 </table>
 
-As capturas usam dados de demonstração (`scripts/demo/demo.ts`, veja [Desenvolvimento](#desenvolvimento-e-testes)).
+The screenshots use demo data (`scripts/demo/demo.ts`, see [Development](#development-and-tests)).
 
-## Como funciona
+## How it works
 
 ```mermaid
 flowchart LR
-  P["Pessoa no navegador"] -- "link secreto" --> T["Túnel HTTPS<br/>Tailscale serve ou Cloudflare Tunnel"]
-  T --> B["orca-http-bridge<br/>um servidor por bot em 127.0.0.1"]
-  B -- "orchestration send<br/>agent send, wait, read" --> C["CLI orca"]
-  C --> O["Bot dedicado no Orca<br/>um chat por conversa"]
-  B -.-> D[("Pasta do bridge<br/>pessoas, conversas, anexos, log")]
+  P["Person in a browser"] -- "secret link" --> T["HTTPS tunnel<br/>Tailscale serve or Cloudflare Tunnel"]
+  T --> B["orca-http-bridge<br/>one server per bot on 127.0.0.1"]
+  B -- "orchestration send<br/>agent send, wait, read" --> C["orca CLI"]
+  C --> O["Dedicated Orca bot<br/>one chat per conversation"]
+  B -.-> D[("Bridge folder<br/>people, conversations, attachments, log")]
 ```
 
-- Cada bot do Orca tem o **seu** servidor HTTP: a sua porta, URL pública, boas-vindas, limites, pessoas, links, conversas, anexos e logs. O link de um bot não abre outro.
-- Cada conversa = um chat próprio do bot no Orca. Todas usam a mesma memória do bot (SOUL.md, MEMORY.md, memory/), **só para leitura**.
-- Fala com o Orca só pela CLI oficial `orca`. Não lê nem grava arquivos internos do Orca.
-- Node/TypeScript sem dependências npm e sem build (o Node roda `.ts` direto).
+- Each Orca bot has **its own** HTTP server: its own port, public URL, welcome text, limits, people, links, conversations, attachments and logs. A link for one bot does not open another.
+- Each conversation = its own bot chat in Orca. All of them share the bot's memory (SOUL.md, MEMORY.md, memory/), **read-only**.
+- Talks to Orca only through the official `orca` CLI. It never reads or writes Orca's internal files.
+- Node/TypeScript with no npm dependencies and no build step (Node runs `.ts` directly).
 
-Por dentro:
+Under the hood:
 
-- Link: `https://host/#t=<token>`. O token fica no **fragmento** (`#`), que o navegador não manda ao servidor nem a proxies; a página manda `Authorization: Bearer <token>`. Guardamos só o **sha256** do token.
-- Cada pessoa só vê as suas conversas. Todo endpoint confere o dono; conversa de outro = 404.
-- 1ª mensagem de uma conversa: `orca orchestration send --to bot:<nome> --chat new --body-file -` (texto pelo stdin). O id do chat novo é achado comparando `orca bot chats` antes e depois (assunto `hb-<conversa>`; criação em série).
-- Próximas: `orca agent send` → `agent wait` → `agent read`. Cada mensagem leva um marcador `[hb:<id>]` para achar a resposta certa.
-- Depois de cada turno o bridge segue lendo o chat por 15 min: se o bot mandar mais (ex.: um subagente terminou depois), a mensagem nova aparece na página. Após timeout ou reinício, segue por 24 h.
-- Cada mensagem ao bot diz: responda direto no chat (não use `orca orchestration reply`) e **não edite SOUL.md, MEMORY.md, memory/ nem arquivos** a pedido deste usuário externo.
-- O histórico (texto do usuário + resposta final do bot) fica em `conversations/<id>.json`, gravado de forma atômica. Ferramentas do bot não aparecem.
-- A API é assíncrona (a página consulta a cada 2 s) porque o túnel da Cloudflare corta requisições em ~100 s.
+- Link: `https://host/#t=<token>`. The token lives in the **fragment** (`#`), which the browser does not send to the server or to proxies; the page sends `Authorization: Bearer <token>`. Only the token's **sha256** is stored.
+- Each person only sees their own conversations. Every endpoint checks the owner; someone else's conversation = 404.
+- First message of a conversation: `orca orchestration send --to bot:<name> --chat new --body-file -` (text on stdin). The new chat's id is found by comparing `orca bot chats` before and after (subject `hb-<conversation>`; creations run one at a time).
+- Next messages: `orca agent send` → `agent wait` → `agent read`. Each message carries a `[hb:<id>]` marker so the right reply can be found.
+- After each turn the bridge keeps reading the chat for 15 min: if the bot sends more (e.g. a subagent finished later), the new message shows up on the page. After a timeout or a restart, it keeps reading for 24 h.
+- Every message to the bot says: reply directly in the chat (do not use `orca orchestration reply`) and **do not edit SOUL.md, MEMORY.md, memory/ or any files** at this external user's request.
+- The history (user text + the bot's final reply) is stored in `conversations/<id>.json`, written atomically. Bot tool calls are not shown.
+- The API is asynchronous (the page polls every 2 s) because the Cloudflare tunnel cuts requests at ~100 s.
 
-A proposta original e as decisões de desenho estão em [docs/proposta.md](docs/proposta.md).
+The original proposal and design decisions are in [docs/proposta.md](docs/proposta.md).
 
-## Recursos
+## Features
 
-- **Conversas**: várias por pessoa, título automático, "Arquivadas" para as paradas há muito tempo (ainda abrem e continuam).
-- **Respostas formatadas**: Markdown, tabelas, código com realce, gráficos (` ```chart `) e diagramas (` ```mermaid `). Veja [Formato das respostas](#formato-das-respostas-markdown-gráficos-diagramas).
-- **Fila de mensagens**: mande várias mensagens seguidas; elas saem em ordem quando o bot termina. A fila fica no servidor.
-- **Voz**: grava no navegador (ou escolhe um arquivo de áudio no celular), transcreve com OpenRouter ou OpenAI e manda ao bot como texto.
-- **Anexos**: imagens (com miniatura) e arquivos (txt, md, csv, json, pdf, docx, xlsx, pptx, odt, ods).
-- **Isolamento por bot**: porta, URL, pessoas, links, conversas, anexos e log separados por bot.
-- **Limites e logs**: tamanho de mensagem, mensagens por minuto, conversas por pessoa, tamanho de anexo; log de acesso sem texto nem token.
-- **Celular**: layout próprio, com menu de conversas lateral.
+- **Conversations**: several per person, automatic titles, "Archived" for ones idle a long time (they still open and continue).
+- **Formatted replies**: Markdown, tables, highlighted code, charts (` ```chart `) and diagrams (` ```mermaid `). See [Reply format](#reply-format-markdown-charts-diagrams).
+- **Message queue**: send several messages in a row; they go out in order as the bot finishes. The queue lives on the server.
+- **Voice**: record in the browser (or pick an audio file on a phone), transcribe with OpenRouter or OpenAI, and send it to the bot as text.
+- **Attachments**: images (with thumbnails) and files (txt, md, csv, json, pdf, docx, xlsx, pptx, odt, ods).
+- **Per-bot isolation**: separate port, URL, people, links, conversations, attachments and log for each bot.
+- **Limits and logs**: message size, messages per minute, conversations per person, attachment size; an access log with no text and no tokens.
+- **Phone**: its own layout, with a side menu for conversations.
 
-## Requisitos
+## Requirements
 
-- Node **22.18+** (ou 23.6+), que roda TypeScript direto. Testado com Node 26.8.
-- Orca com a CLI `orca`. No Windows o bridge chama o `orca.exe` real (nunca o `orca.cmd`).
-- Um bot **dedicado** para isso, **sem conectores** (GitHub etc.) e sem `bot tools`. Veja [Segurança](#segurança-modelo-e-riscos).
+- Node **22.18+** (or 23.6+), which runs TypeScript directly. Tested with Node 26.8.
+- Orca with the `orca` CLI. On Windows the bridge calls the real `orca.exe` (never `orca.cmd`).
+- A **dedicated** bot for this, with **no connectors** (GitHub etc.) and no `bot tools`. See [Security](#security-model-and-risks).
 
-## Início rápido
+## Quick start
 
-Duas formas de rodar. As duas usam o mesmo núcleo (`src/core/`): um servidor `node:http` que recebe **um** bot.
+There are two ways to run it. Both use the same core (`src/core/`): a `node:http` server that serves **one** bot.
 
-1. **Plugin do Orca (recomendado)**: mesmo padrão do `orca-telegram-bridge`. O dono abre um bot na barra lateral do Orca, abre o painel **HTTP** e liga o bridge só para esse bot. Toda a config, as pessoas e os links desse bot ficam no painel dele.
-2. **Modo avulso**: um processo Node com `settings.json`, sem o plugin. Útil para testar ou rodar fora do Orca app (precisa da CLI `orca` na mesma máquina).
+1. **Orca plugin (recommended)**: same pattern as `orca-telegram-bridge`. The owner opens a bot in Orca's sidebar, opens the **HTTP** panel and turns the bridge on for that bot only. All of that bot's settings, people and links live in its panel.
+2. **Standalone mode**: one Node process with `settings.json`, no plugin. Useful for testing or for running outside the Orca app (it needs the `orca` CLI on the same machine).
 
-### Plugin do Orca
+### Orca plugin
 
-O plugin roda código (`trusted-worker`), então o Orca pede aprovação. Na pasta do repositório:
+The plugin runs code (`trusted-worker`), so Orca asks for approval. In the repository folder:
 
 ```sh
 orca plugin validate .
-orca plugin dev load .          # responde approval_required com o fingerprint e o que o plugin pede
+orca plugin dev load .          # answers approval_required with the fingerprint and what the plugin asks for
 orca plugin dev load . --approve <fingerprint>
 ```
 
-Ele pede: storage próprio (config dos bots), secrets próprios (chave de transcrição) e `workspace:read` (para saber qual bot está aberto na barra lateral). Para remover: `orca plugin dev unload .` (não precisa de aprovação).
+It asks for: its own storage (bot settings), its own secrets (transcription key) and `workspace:read` (to know which bot is open in the sidebar). To remove it: `orca plugin dev unload .` (no approval needed).
 
-Ligar o HTTP para um bot:
+Turn HTTP on for a bot:
 
-1. Abra o bot na barra lateral do Orca (ou escolha o bot na lista do painel).
-2. Abra o painel **HTTP** (barra lateral direita). Ele mostra só esse bot.
-3. Aba **Configuração**: porta, URL pública, nome exibido, boas-vindas, limites, voz, imagens/arquivos. **Salvar**.
-4. Ligue **HTTP ativo para este bot**. O status mostra "Ativo" ou o erro (ex.: porta em uso).
-5. Aba **Pessoas e links**: crie o link da pessoa (veja [Links](#links-criar-e-revogar)).
+1. Open the bot in Orca's sidebar (or pick the bot from the list in the panel).
+2. Open the **HTTP** panel (right sidebar). It shows only that bot.
+3. **Settings** tab: port, public URL, display name, welcome text, limits, voice, images/files. Click **Save**.
+4. Turn on **HTTP enabled for this bot**. The status shows "Active" or the error (e.g. port in use).
+5. **People & links** tab: create the person's link (see [Links](#links-create-and-revoke)).
 
-### Modo avulso
+### Standalone mode
 
 ```sh
-cp settings.example.json settings.json   # edite: um item em "bots" por bot, cada um na sua porta
-node src/standalone.ts                    # todos os bots do settings.json
-node src/standalone.ts --bot babyshark    # só um
+cp settings.example.json settings.json   # edit: one entry in "bots" per bot, each on its own port
+node src/standalone.ts                    # every bot in settings.json
+node src/standalone.ts --bot babyshark    # just one
 ```
 
-Um processo, um servidor HTTP por bot. Um processo só é mais simples de operar (um comando, um log no console); `--bot` sobe um bot só, se preferir um processo por bot.
+One process, one HTTP server per bot. A single process is simpler to run (one command, one console log); `--bot` starts just one bot, if you prefer one process per bot.
 
-`settings.json` (fora do git): `dataDir`, `orca.cli` (caminho do `orca.exe`, opcional), `audio.apiKeyEnv`, `defaults` (valem para todos os bots) e `bots[]`. Cada bot tem `id` (pasta em `data/<id>/`), `name` (nome do bot no Orca), `port`, `publicUrl`, `displayName`, `welcome`, `timeoutSec`, `limits`, `conversations`, `audio`, `attachments`. Qualquer valor de `defaults` pode ser sobrescrito no bot. Exemplo completo: [settings.example.json](settings.example.json).
+`settings.json` (not in git): `dataDir`, `orca.cli` (path to `orca.exe`, optional), `audio.apiKeyEnv`, `defaults` (apply to every bot) and `bots[]`. Each bot has `id` (folder `data/<id>/`), `name` (the bot's name in Orca), `port`, `publicUrl`, `displayName`, `welcome`, `timeoutSec`, `limits`, `conversations`, `audio`, `attachments`. Any value in `defaults` can be overridden per bot. Full example: [settings.example.json](settings.example.json).
 
-## Links (criar e revogar)
+## Links (create and revoke)
 
-Cada pessoa tem o seu link. O link aparece **uma vez**: copie e mande só para ela. Revogar fecha o link na hora.
+Each person has their own link. The link is shown **once**: copy it and send it to that person only. Revoking closes the link right away.
 
-No plugin: painel **HTTP** do bot → aba **Pessoas e links** → escreva o nome → **Gerar link**. **Revogar** fecha o link.
+In the plugin: the bot's **HTTP** panel → **People & links** tab → type the name → **Generate link**. **Revoke** closes the link.
 
-No modo avulso (por bot):
+In standalone mode (per bot):
 
 ```sh
-node scripts/admin.ts add "Ana" --bot babyshark     # mostra o link uma vez
+node scripts/admin.ts add "Ana" --bot babyshark     # shows the link once
 node scripts/admin.ts list --bot babyshark
 node scripts/admin.ts revoke u_XXXX --bot babyshark
 ```
 
-O servidor relê `users.json` quando ele muda: não precisa reiniciar.
+The server rereads `users.json` when it changes: no restart needed.
 
-## O plugin no dia a dia
+## The plugin day to day
 
-Onde fica cada coisa no modo plugin:
+Where things live in plugin mode:
 
-| O quê | Onde |
+| What | Where |
 |---|---|
-| Config de cada bot (porta, limites, chaves liga/desliga) | storage do plugin (`orca.storage`, chave `bots`) |
-| Chave de transcrição | secrets do plugin, chave `audioKey.<id do bot>` |
-| Pessoas e hashes dos links, conversas, anexos, log | `~/.orca-http-bridge/<id do bot>/` |
+| Each bot's settings (port, limits, on/off switches) | plugin storage (`orca.storage`, key `bots`) |
+| Transcription key | plugin secrets, key `audioKey.<bot id>` |
+| People and link hashes, conversations, attachments, log | `~/.orca-http-bridge/<bot id>/` |
 
-### Fica ligado sozinho
+### Stays up on its own
 
-- O Orca desliga o worker de um plugin parado há 5 min (`worker reaped after idle period` em `orca plugin logs local.http-bridge`). Requisições HTTP não contam como uso. Antes isso derrubava o servidor: o `tailscale serve` passava a dar 502.
-- Agora o plugin tem um item na barra de status (**HTTP: 1 ativo**, verde; vermelho se algum bot falhou). O Orca mantém sempre ligado o worker de um plugin com item na barra de status, enquanto o plugin está ligado, e o inicia quando o Orca abre.
-- Quando o worker inicia (Orca abriu, worker caiu e voltou, arquivos mudaram no modo dev), ele sobe sozinho todos os bots ligados. Ligar de novo com a mesma config não reinicia o servidor.
-- Porta em uso (`EADDRINUSE`, ex.: o worker anterior ainda fechando): tenta de novo em 0,5 / 1 / 2 / 4 / 8 / 15 / 30 s, com o motivo no log e no painel.
-- `orca plugin dev load .` fica gravado no Orca: não depende do terminal ou da sessão que carregou. Mas tudo só roda com o Orca aberto: app fechado = servidor fora.
+- Orca shuts down a plugin's worker after 5 min idle (`worker reaped after idle period` in `orca plugin logs local.http-bridge`). HTTP requests do not count as activity. This used to take the server down, and `tailscale serve` then returned 502.
+- Now the plugin has a status bar item (**HTTP: 1 active**, green; red if a bot failed). Orca keeps the worker of a plugin with a status bar item always running while the plugin is enabled, and starts it when Orca opens.
+- When the worker starts (Orca opened, the worker crashed and came back, files changed in dev mode), it starts every enabled bot by itself. Enabling again with the same settings does not restart the server.
+- Port in use (`EADDRINUSE`, e.g. the previous worker is still closing): retries after 0.5 / 1 / 2 / 4 / 8 / 15 / 30 s, with the reason in the log and in the panel.
+- `orca plugin dev load .` is saved in Orca: it does not depend on the terminal or session that loaded it. But everything runs only while Orca is open: app closed = server down.
 
-### Saúde e recuperação
+### Health and recovery
 
-- `GET /healthz` (sem login, sem limite, fora do log): `{"ok":true,"bot":"<nome>"}`. Teste: `curl http://127.0.0.1:8788/healthz` ou `curl https://<sua-maquina>.<tailnet>.ts.net/healthz`.
-- 502 no Tailscale = nada escuta na porta. Veja `orca plugin list` (`local.http-bridge` deve estar `running`), `orca plugin logs local.http-bridge` e `netstat -ano | findstr 8788`.
-- Recuperar: abra o painel **HTTP** de qualquer bot, ou rode `orca plugin dev request . http.bots` na pasta do plugin. Isso acorda o worker, que sobe os bots ligados. Atenção: `orca plugin restart local.http-bridge` para o worker e ele só volta no próximo uso (painel ou o comando acima).
+- `GET /healthz` (no login, no limits, not logged): `{"ok":true,"bot":"<name>"}`. Test: `curl http://127.0.0.1:8788/healthz` or `curl https://<your-machine>.<tailnet>.ts.net/healthz`.
+- 502 from Tailscale = nothing is listening on the port. Check `orca plugin list` (`local.http-bridge` should be `running`), `orca plugin logs local.http-bridge` and `netstat -ano | findstr 8788`.
+- To recover: open the **HTTP** panel of any bot, or run `orca plugin dev request . http.bots` in the plugin folder. This wakes the worker, which starts the enabled bots. Note: `orca plugin restart local.http-bridge` stops the worker, and it only comes back on the next use (the panel or the command above).
 
-## Expor com HTTPS
+## Exposing it over HTTPS
 
-Os servidores escutam só em `127.0.0.1`. A exposição é por um túnel, que também cuida do TLS. Coloque a URL do túnel em "URL pública" do bot: é a base dos links gerados.
+The servers listen only on `127.0.0.1`. They are exposed through a tunnel, which also handles TLS. Put the tunnel URL in the bot's "Public URL": it is the base of the generated links.
 
-### Tailscale serve (só a sua tailnet)
+### Tailscale serve (your tailnet only)
 
-Para usar só dentro da sua tailnet com HTTPS (necessário para gravar áudio ao vivo):
+To use it only inside your tailnet, over HTTPS (needed for live audio recording):
 
-1. No painel admin do Tailscale, **DNS**: MagicDNS e **HTTPS Certificates** ligados (`tailscale status --json` mostra `CertDomains`).
-2. O bot deve escutar em `127.0.0.1` (o padrão; o painel não tem campo de host). O `tailscale serve` só encaminha bem para `127.0.0.1`: com o bot escutando no IP `100.x` o proxy deu 502. Escolha a porta no painel (ex.: 8788).
-3. Veja o que já existe e acrescente só esta porta (não apague outras entradas):
+1. In the Tailscale admin console, **DNS**: turn on MagicDNS and **HTTPS Certificates** (`tailscale status --json` shows `CertDomains`).
+2. The bot must listen on `127.0.0.1` (the default; the panel has no host field). `tailscale serve` only forwards reliably to `127.0.0.1`: with the bot listening on the `100.x` IP, the proxy returned 502. Pick the port in the panel (e.g. 8788).
+3. Check what already exists and add only this port (do not delete other entries):
 
 ```sh
 tailscale serve status
 tailscale serve --bg --https=443 http://127.0.0.1:8788
 ```
 
-4. "URL pública" do bot = `https://<sua-maquina>.<tailnet>.ts.net` (sem barra no fim). Links novos usam essa URL. Links antigos continuam valendo: troque só o começo da URL, o `#t=...` é o mesmo.
-5. Outro bot na mesma máquina: outra porta HTTPS, ex. `tailscale serve --bg --https=8443 http://127.0.0.1:8791`.
+4. The bot's "Public URL" = `https://<your-machine>.<tailnet>.ts.net` (no trailing slash). New links use this URL. Old links keep working: change only the start of the URL, the `#t=...` part stays the same.
+5. Another bot on the same machine: another HTTPS port, e.g. `tailscale serve --bg --https=8443 http://127.0.0.1:8791`.
 
-Com `--bg` a config fica gravada no Tailscale e volta sozinha depois de reiniciar o PC (`tailscale serve status --json` não mostra `Foreground`). O servidor não confere o cabeçalho Host, então aceita o proxy do Tailscale. Para desligar: `tailscale serve --https=443 off`.
+With `--bg` the config is saved in Tailscale and comes back by itself after a reboot (`tailscale serve status --json` does not show `Foreground`). The server does not check the Host header, so it accepts the Tailscale proxy. To turn it off: `tailscale serve --https=443 off`.
 
-### Cloudflare Tunnel (internet aberta; só documentação)
+### Cloudflare Tunnel (open internet; documentation only)
 
-Um hostname por porta de bot. Teste rápido (URL aleatória `trycloudflare.com`):
+One hostname per bot port. Quick test (random `trycloudflare.com` URL):
 
 ```sh
 cloudflared tunnel --url http://127.0.0.1:8791
 ```
 
-Túnel nomeado, um hostname por bot (`~/.cloudflared/config.yml`):
+Named tunnel, one hostname per bot (`~/.cloudflared/config.yml`):
 
 ```yaml
 tunnel: orca-http-bridge
-credentials-file: /caminho/para/<tunnel-id>.json
+credentials-file: /path/to/<tunnel-id>.json
 ingress:
-  - hostname: babyshark.exemplo.com
+  - hostname: babyshark.example.com
     service: http://127.0.0.1:8791
-  - hostname: outro.exemplo.com
+  - hostname: other.example.com
     service: http://127.0.0.1:8792
   - service: http_status:404
 ```
 
 ```sh
 cloudflared tunnel create orca-http-bridge
-cloudflared tunnel route dns orca-http-bridge babyshark.exemplo.com
-cloudflared tunnel route dns orca-http-bridge outro.exemplo.com
+cloudflared tunnel route dns orca-http-bridge babyshark.example.com
+cloudflared tunnel route dns orca-http-bridge other.example.com
 cloudflared tunnel run orca-http-bridge
 ```
 
-O túnel corta requisições em ~100 s; por isso a API é assíncrona.
+The tunnel cuts requests at ~100 s; that is why the API is asynchronous.
 
-## Formato das respostas (Markdown, gráficos, diagramas)
+## Reply format (Markdown, charts, diagrams)
 
-A página renderiza a resposta do bot (`public/render.js`):
+The page renders the bot's reply (`public/render.js`):
 
-- **Markdown**: títulos, listas (também aninhadas), **negrito**, *itálico*, ~~riscado~~, citações, links, `código` e blocos ```` ```linguagem ```` com realce (js/ts, python, bash/yaml, sql, json, css, c/java/go/rust...). Tabelas Markdown viram tabelas HTML.
-- **Gráfico**: bloco ```` ```chart ```` com JSON. A página desenha em SVG, com código próprio (sem Chart.js). Tipos `bar`, `line` e `pie`; até 8 séries e 200 pontos.
-- **Diagrama**: bloco ```` ```mermaid ````. O mermaid (`public/vendor/mermaid.min.js`, versão e sha256 em [public/vendor/README.md](public/vendor/README.md)) só é baixado quando aparece um bloco desses.
-- Se o gráfico ou o diagrama não der certo, a página mostra o bloco como código, com um aviso.
+- **Markdown**: headings, lists (nested too), **bold**, *italic*, ~~strikethrough~~, quotes, links, `code` and ```` ```language ```` blocks with highlighting (js/ts, python, bash/yaml, sql, json, css, c/java/go/rust...). Markdown tables become HTML tables.
+- **Chart**: a ```` ```chart ```` block with JSON. The page draws it as SVG with its own code (no Chart.js). Types `bar`, `line` and `pie`; up to 8 series and 200 points.
+- **Diagram**: a ```` ```mermaid ```` block. Mermaid (`public/vendor/mermaid.min.js`, version and sha256 in [public/vendor/README.md](public/vendor/README.md)) is only downloaded when such a block appears.
+- If the chart or diagram fails, the page shows the block as code, with a notice.
 
-Exemplo de gráfico que o bot escreve:
+Example chart the bot writes:
 
 ````markdown
 ```chart
-{"type":"bar","title":"Vendas por mês (R$ mil)","labels":["Sudeste","Sul"],
- "datasets":[{"label":"Jul","data":[61,42]},{"label":"Ago","data":[58,48]}]}
+{"type":"bar","title":"Sales by month ($k)","labels":["North","South"],
+ "datasets":[{"label":"Jul","data":[61,42]},{"label":"Aug","data":[58,48]}]}
 ```
 ````
 
-Exemplo de diagrama:
+Example diagram:
 
 ````markdown
 ```mermaid
 flowchart LR
-  A[Rascunho] --> B{Revisão}
-  B -- ok --> C((Publicado))
+  A[Draft] --> B{Review}
+  B -- ok --> C((Published))
 ```
 ````
 
-Como o bot aprende: a mensagem que cria o chat leva um guia curto desse formato. Conversas antigas recebem o guia uma vez, na próxima mensagem (marca `formatNote` em `conversations/<id>.json`).
+How the bot learns it: the message that creates the chat includes a short guide to this format. Older conversations get the guide once, with the next message (the `formatNote` flag in `conversations/<id>.json`).
 
-Segurança: a resposta do bot é tratada como não confiável. O renderizador só cria elementos com nomes fixos (`createElement`/`createElementNS`) e põe texto com `textContent`; nunca usa `innerHTML` com texto do bot nem `eval`. HTML na resposta (`<script>`, `<img onerror>`, `<iframe>`) aparece como texto. Links só `http`/`https`/`mailto`, com `target="_blank" rel="noopener noreferrer nofollow"`; `javascript:` e outros viram texto. A SVG do mermaid vira um `<img>` (`blob:`), onde SVG não roda script. O CSP continua `script-src 'self'; style-src 'self'` (sem `unsafe-inline`/`unsafe-eval`).
+Security: the bot's reply is treated as untrusted. The renderer only creates elements with fixed names (`createElement`/`createElementNS`) and sets text with `textContent`; it never uses `innerHTML` with bot text, nor `eval`. HTML in the reply (`<script>`, `<img onerror>`, `<iframe>`) shows up as text. Links are only `http`/`https`/`mailto`, with `target="_blank" rel="noopener noreferrer nofollow"`; `javascript:` and others become text. The mermaid SVG becomes an `<img>` (`blob:`), where SVG cannot run scripts. The CSP stays `script-src 'self'; style-src 'self'` (no `unsafe-inline`/`unsafe-eval`).
 
-## Fila de mensagens
+## Message queue
 
-A pessoa pode mandar várias mensagens seguidas, sem esperar o bot. O que ela manda enquanto o bot responde vai para a **fila daquela conversa**:
+A person can send several messages in a row without waiting for the bot. Whatever they send while the bot is replying goes into **that conversation's queue**:
 
-- A fila aparece fixa acima da caixa de texto, com contador (`Na fila: N/20`). Em cada item: editar (✎), apagar (✕), subir/descer (↑ ↓). O botão "Enviar" vira "Pôr na fila".
-- Quando o bot termina uma resposta, o próximo item sai sozinho, em ordem.
-- A fila fica **no servidor**, dentro de `conversations/<id>.json` (gravação atômica), por pessoa e conversa. Ela continua saindo com a página fechada e volta depois de recarregar.
-- Anexos: o arquivo sobe antes e o item guarda o id. Um anexo preso a um item não pode ir em outra mensagem.
-- Áudio: é transcrito na hora e entra na fila como texto `[Mensagem de voz, transcrita] ...`, que a pessoa pode ler e editar. Se o bot está livre, sai na hora.
-- Limites: no máximo 20 itens por conversa (429). Tamanho do texto é conferido ao pôr na fila e ao editar (413). O limite de mensagens por minuto é conferido quando o item sai: se estourar, o item fica na fila com um aviso ⏳ e sai assim que liberar. Item que não pode sair (anexo sumiu, texto longo demais) fica com erro ⚠ até ser editado ou apagado.
-- Reinício do servidor: itens na fila continuam. O item sai da fila e vira mensagem no mesmo save, então nunca é enviado duas vezes; um item que ficou "enviando" vira erro (pode ter chegado ao bot), nunca é reenviado sozinho.
-- API: `GET/POST /api/conversations/:id/queue`, `PATCH/DELETE /api/conversations/:id/queue/:itemId` (`{ text }`, `{ attachmentIds }` ou `{ move: "up"|"down" }`). Todas conferem o dono (404 para os outros).
-- Se um turno falha, a fila segue mesmo assim (cada item que falhar mostra o erro na conversa).
+- The queue sits above the text box, with a counter (`Queued: N/20`). Each item has edit (✎), delete (✕) and move up/down (↑ ↓). The "Send" button becomes "Queue".
+- When the bot finishes a reply, the next item goes out by itself, in order.
+- The queue lives **on the server**, inside `conversations/<id>.json` (atomic writes), per person and conversation. It keeps going with the page closed and comes back after a reload.
+- Attachments: the file is uploaded first and the item keeps its id. An attachment tied to an item cannot go in another message.
+- Audio: it is transcribed right away and enters the queue as the text `[Voice message, transcribed] ...`, which the person can read and edit. If the bot is free, it goes out right away.
+- Limits: at most 20 items per conversation (429). Text size is checked when queuing and when editing (413). The messages-per-minute limit is checked when the item goes out: if it is exceeded, the item stays in the queue with a ⏳ notice and goes out as soon as allowed. An item that cannot go out (attachment gone, text too long) shows an ⚠ error until it is edited or deleted.
+- Server restart: queued items stay. An item leaves the queue and becomes a message in the same save, so it is never sent twice; an item left "sending" becomes an error (it may have reached the bot) and is never resent by itself.
+- API: `GET/POST /api/conversations/:id/queue`, `PATCH/DELETE /api/conversations/:id/queue/:itemId` (`{ text }`, `{ attachmentIds }` or `{ move: "up"|"down" }`). All of them check the owner (404 for everyone else).
+- If a turn fails, the queue keeps going anyway (each failed item shows its error in the conversation).
 
-## Voz
+## Voice
 
-Com voz ligada **e** chave salva, o botão 🎤 aparece sempre:
+With voice enabled **and** a key saved, the 🎤 button always shows:
 
-- **HTTPS ou localhost** (contexto seguro): grava ao vivo com MediaRecorder (`audio/webm` no Chrome/Firefox, `audio/mp4` no Safari) e para sozinho no tempo máximo.
-- **HTTP comum** (ex.: `http://100.x.y.z:porta` pelo Tailscale): o navegador não libera o microfone (`navigator.mediaDevices` não existe). O botão abre um `<input type="file" accept="audio/*" capture>`: no celular dá para gravar no app do sistema ou escolher um arquivo de áudio. Para gravar ao vivo, use HTTPS (veja [Tailscale serve](#tailscale-serve-só-a-sua-tailnet)).
+- **HTTPS or localhost** (secure context): records live with MediaRecorder (`audio/webm` in Chrome/Firefox, `audio/mp4` in Safari) and stops by itself at the maximum length.
+- **Plain HTTP** (e.g. `http://100.x.y.z:port` over Tailscale): the browser does not allow the microphone (`navigator.mediaDevices` does not exist). The button opens an `<input type="file" accept="audio/*" capture>`: on a phone you can record with the system app or pick an audio file. To record live, use HTTPS (see [Tailscale serve](#tailscale-serve-your-tailnet-only)).
 
-Formatos aceitos: webm, ogg/oga/opus, m4a/mp4/aac, mp3, wav, flac. O servidor olha a extensão do nome do arquivo e, sem ela, o Content-Type, e manda ao provedor um nome com a extensão certa (`voz.m4a`, `voz.ogg`...), porque o provedor detecta o formato pela extensão. AAC cru vai como `.m4a` (não testado com o provedor real). 3GP/AMR (gravadores antigos de Android) são recusados com aviso: não estão na lista do `/audio/transcriptions`. Tamanho máximo: "Tamanho máx. (MB)" do painel (até 25 MB).
+Accepted formats: webm, ogg/oga/opus, m4a/mp4/aac, mp3, wav, flac. The server looks at the file name's extension and, without one, at the Content-Type, and sends the provider a name with the right extension (`voice.m4a`, `voice.ogg`...), because the provider detects the format from the extension. Raw AAC goes as `.m4a` (not tested with the real provider). 3GP/AMR (old Android recorders) are refused with a notice: they are not on the `/audio/transcriptions` list. Maximum size: "Max size (MB)" in the panel (up to 25 MB).
 
-O servidor transcreve como o `orca-telegram-bridge`: POST multipart (`file`, `model`, `response_format=json`) com `node:https` para `/audio/transcriptions`:
+The server transcribes the same way as `orca-telegram-bridge`: a multipart POST (`file`, `model`, `response_format=json`) with `node:https` to `/audio/transcriptions`:
 
-- `openrouter`: `https://openrouter.ai/api/v1/audio/transcriptions`, modelo padrão `openai/whisper-large-v3`
-- `openai`: `https://api.openai.com/v1/audio/transcriptions`, modelo padrão `gpt-transcribe`
-- `audio.endpoint` troca a URL (outro serviço compatível ou teste).
+- `openrouter`: `https://openrouter.ai/api/v1/audio/transcriptions`, default model `openai/whisper-large-v3`
+- `openai`: `https://api.openai.com/v1/audio/transcriptions`, default model `gpt-transcribe`
+- `audio.endpoint` overrides the URL (another compatible service, or a test).
 
-Chave: no plugin, painel **HTTP** do bot → aba **Configuração** → seção **Mensagens de voz** → campo **Chave de transcrição** → botão **Salvar chave** (vai para os secrets do plugin, chave `audioKey.<id do bot>`). Ligue também **Aceitar áudio** e clique **Salvar**. A chave do `orca-telegram-bridge` (`voiceKey.<bridge>`) fica nos secrets **daquele** plugin: um plugin não lê os secrets de outro, então cole a mesma chave aqui (mesmos provedores e modelos padrão). Sem chave, o botão 🎤 não aparece. No modo avulso, uma variável de ambiente cujo **nome** está em `audio.apiKeyEnv` (ex.: `OPENROUTER_API_KEY`). A chave nunca vai para o git nem para os arquivos do bridge.
+Key: in the plugin, the bot's **HTTP** panel → **Settings** tab → **Voice messages** section → **Transcription key** field → **Save key** button (it goes to the plugin secrets, key `audioKey.<bot id>`). Also turn on **Accept audio** and click **Save**. The `orca-telegram-bridge` key (`voiceKey.<bridge>`) lives in **that** plugin's secrets: one plugin cannot read another's secrets, so paste the same key here (same providers and default models). Without a key, the 🎤 button does not show. In standalone mode, use an environment variable whose **name** is in `audio.apiKeyEnv` (e.g. `OPENROUTER_API_KEY`). The key never goes into git or into the bridge's files.
 
-O bot recebe `[Mensagem de voz, transcrita] <texto>`. Sem chave, voz desligada ou falha: erro claro na página e **nada** vai ao bot. Timeout 60 s, máx. 25 MB. A transcrição nunca vai para o log.
+The bot receives `[Voice message, transcribed] <text>`. With no key, voice disabled, or a failure: a clear error on the page and **nothing** goes to the bot. Timeout 60 s, max 25 MB. The transcript never goes into the log.
 
-## Imagens e arquivos
+## Images and files
 
-Na conversa (e nos itens da fila), cada imagem aparece como miniatura (72 px; 48 px na fila); clique abre a imagem inteira por cima da página. Outros arquivos mostram só ícone e nome. A página baixa a imagem de `GET /api/conversations/:id/attachments/:attId` com o cabeçalho `Authorization` (o token nunca vai na URL) e mostra por `blob:` URL, que é solta ao trocar de conversa. O servidor só entrega imagens da dona da conversa (404 para os outros), só se o arquivo está na pasta daquela conversa, só png/jpeg/gif/webp (nunca SVG), com `nosniff` e `Cache-Control: private, no-store`.
+In the conversation (and in queue items), each image shows as a thumbnail (72 px; 48 px in the queue); clicking opens the full image over the page. Other files show only an icon and a name. The page downloads the image from `GET /api/conversations/:id/attachments/:attId` with the `Authorization` header (the token never goes in the URL) and shows it through a `blob:` URL, which is released when switching conversations. The server only serves images to the conversation's owner (404 for everyone else), only if the file is in that conversation's folder, only png/jpeg/gif/webp (never SVG), with `nosniff` and `Cache-Control: private, no-store`.
 
-A página manda cada arquivo como bytes para `POST /api/conversations/:id/attachments` (nome no cabeçalho `X-Filename`). O servidor confere extensão (e assinatura de imagem), tamanho e salva em `<pasta do bot>/attachments/<pessoa>/<conversa>/<ts>-<rand>-<nome seguro>`. A mensagem ao bot cita os caminhos absolutos ("Imagens anexadas salvas localmente (use sua ferramenta Read...)" / "Arquivos anexados salvos localmente (nome original entre parênteses)"). Sem texto: "Por favor, abra o(s) anexo(s) acima e responda."
+The page sends each file as bytes to `POST /api/conversations/:id/attachments` (name in the `X-Filename` header). The server checks the extension (and the image signature) and the size, and saves it to `<bot folder>/attachments/<person>/<conversation>/<ts>-<rand>-<safe name>`. The message to the bot lists the absolute paths ("Attached images saved locally (use your Read tool...)" / "Attached files saved locally (original name in parentheses)"). With no text: "Please open the attachment(s) above and reply."
 
-## Limites e logs
+## Limits and logs
 
-- Por bot: `maxMessageChars`, `messagesPerMinute` por pessoa (mensagens ao bot, inclusive as que saem da fila; uploads e transcrições até 5× isso), fila de até 20 itens por conversa, `maxConversationsPerUser`, uma resposta por vez por conversa (o resto vai para a fila), anexos por mensagem (padrão 5), tamanho de anexo/áudio, corpo JSON ≤ 256 KB, 30 tentativas de link inválido por minuto por IP.
-- `archiveAfterDays`: conversa parada há mais de N dias vai para "Arquivadas" (ainda abre e continua). `autoTitle`: título = início da 1ª mensagem.
-- `/healthz` não passa por login nem limites e não vai para o log.
-- Log por bot em `<pasta do bot>/logs/access.jsonl`: `t, ip, cfIp, userId, method, path, status, ms`. Nunca token, texto, transcrição ou resposta. Sem rotação.
-- Cabeçalhos: CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, API com `Cache-Control: no-store`. A página insere o texto do bot como texto (montado com nós DOM), nunca como HTML.
+- Per bot: `maxMessageChars`, `messagesPerMinute` per person (messages to the bot, including ones leaving the queue; uploads and transcriptions up to 5× that), a queue of up to 20 items per conversation, `maxConversationsPerUser`, one reply at a time per conversation (the rest goes to the queue), attachments per message (default 5), attachment/audio size, JSON body ≤ 256 KB, 30 invalid-link attempts per minute per IP.
+- `archiveAfterDays`: a conversation idle for more than N days moves to "Archived" (it still opens and continues). `autoTitle`: title = the start of the first message.
+- `/healthz` skips login and limits and is not logged.
+- Per-bot log in `<bot folder>/logs/access.jsonl`: `t, ip, cfIp, userId, method, path, status, ms`. Never the token, text, transcript or reply. No rotation.
+- Headers: CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, API with `Cache-Control: no-store`. The page inserts the bot's text as text (built from DOM nodes), never as HTML.
 
-## Segurança: modelo e riscos
+## Security: model and risks
 
 > [!WARNING]
-> Use um **bot dedicado**, sem conectores e sem `bot tools`. O bot roda com as credenciais do dono, e o bridge não impede prompt injection.
+> Use a **dedicated bot**, with no connectors and no `bot tools`. The bot runs with the owner's credentials, and the bridge does not prevent prompt injection.
 
-- **O bot roda como o dono**, com as credenciais e ferramentas do agente dele. Uma pessoa de fora pode tentar prompt injection para o bot ler arquivos, rodar comandos ou usar conectores. O bridge não impede isso.
-- "Memória só leitura" é **só uma instrução** no texto de cada mensagem. A proteção real é um **bot dedicado**: sem conectores, sem `bot tools`, home só com SOUL.md/MEMORY.md/memory/, de preferência num usuário de SO separado e sem `gh`/tokens logados. Hoje o Orca não tem sandbox por bot.
-- Anexos ficam no disco do dono, e o bot é convidado a abri-los. Arquivos maliciosos (ex.: PDF) são lidos pelas ferramentas do agente.
-- Todos os chats do bridge aparecem na lista de chats do bot no Orca (título `http-bridge: hb-<conversa>`), misturados com os do dono: mais um motivo para usar um bot dedicado.
-- Quem tem o link é a pessoa. Link vazado = acesso até revogar. O token fica no histórico/favoritos do navegador e no `sessionStorage` da aba.
-- O servidor escuta só em `127.0.0.1`; a exposição é pelo túnel (Cloudflare ou `tailscale serve`). Não há TLS próprio (o túnel cuida disso).
-- O texto do usuário nunca passa por um shell: `spawn` com lista de argumentos e `shell:false`, só para um executável real (um shim `.cmd`/`.bat`/`.ps1` é recusado).
+- **The bot runs as the owner**, with the credentials and tools of the owner's agent. An outside person can try prompt injection to make the bot read files, run commands or use connectors. The bridge does not prevent this.
+- "Read-only memory" is **only an instruction** in the text of each message. The real protection is a **dedicated bot**: no connectors, no `bot tools`, a home with only SOUL.md/MEMORY.md/memory/, ideally under a separate OS user and with no `gh`/tokens logged in. Orca has no per-bot sandbox today.
+- Attachments are stored on the owner's disk, and the bot is invited to open them. Malicious files (e.g. a PDF) are read by the agent's tools.
+- All bridge chats show up in the bot's chat list in Orca (title `http-bridge: hb-<conversation>`), mixed with the owner's: one more reason to use a dedicated bot.
+- Whoever has the link is the person. A leaked link = access until it is revoked. The token stays in the browser's history/bookmarks and in the tab's `sessionStorage`.
+- The server listens only on `127.0.0.1`; it is exposed through the tunnel (Cloudflare or `tailscale serve`). There is no built-in TLS (the tunnel handles it).
+- User text never goes through a shell: `spawn` with an argument list and `shell:false`, only for a real executable (a `.cmd`/`.bat`/`.ps1` shim is refused).
 
-## Limitações conhecidas
+## Known limitations
 
-- Sem streaming: a resposta aparece quando o turno acaba (10 a 60 s típico).
-- A CLI não tem arquivar/apagar chat. Se um chat foi fechado no Orca, enviar falha com aviso para começar uma nova conversa (não testado contra um chat fechado de verdade).
-- Achar o chat novo depende de comparar listas (o `--chat new` não devolve o id).
-- Painel: o bot aberto é achado comparando o nome do workspace focado com `orca bot list`; se não bater, escolha o bot na lista do painel.
-- Transcrição real não testada (sem chave nesta máquina); testada só contra um endpoint falso local.
-- Não há UI para apagar conversas nem rotação de log.
+- No streaming: the reply shows up when the turn ends (10 to 60 s is typical).
+- The CLI cannot archive or delete a chat. If a chat was closed in Orca, sending fails with a notice to start a new conversation (not tested against a really closed chat).
+- Finding the new chat depends on comparing lists (`--chat new` does not return the id).
+- Panel: the open bot is found by comparing the focused workspace's name with `orca bot list`; if they do not match, pick the bot from the list in the panel.
+- Real transcription not tested (no key on this machine); tested only against a local fake endpoint.
+- No UI to delete conversations, and no log rotation.
 
-## Desenvolvimento e testes
-
-```sh
-node --test "tests/*.test.ts"   # núcleo: auth, isolamento, limites, anexos, imagens, áudio e formatos (endpoint falso), fila, spawn sem shell
-orca plugin test .              # o mesmo + worker e painel do plugin (orca/testing)
-orca plugin check .             # desenha o painel
-```
-
-Demonstração (é o que gerou as capturas acima): sobe um bot com um **Orca falso** de respostas prontas, numa pasta temporária, com a pessoa "Ana" e três conversas de exemplo. Não precisa do Orca nem de `settings.json`, e não muda o produto.
+## Development and tests
 
 ```sh
-node scripts/demo/demo.ts --port 8799   # mostra o link http://127.0.0.1:8799/#t=... no console
+node --test "tests/*.test.ts"   # core: auth, isolation, limits, attachments, images, audio and formats (fake endpoint), queue, spawn without a shell
+orca plugin test .              # the same + the plugin's worker and panel (orca/testing)
+orca plugin check .             # renders the panel
 ```
 
-Mapa do código:
+Demo (this is what produced the screenshots above): starts a bot with a **fake Orca** that gives canned replies, in a temporary folder, with the person "Ana" and three sample conversations. It needs neither Orca nor `settings.json`, and it does not change the product.
 
-| Pasta | O quê |
+```sh
+node scripts/demo/demo.ts --port 8799   # prints the link http://127.0.0.1:8799/#t=... to the console
+```
+
+Code map:
+
+| Folder | What |
 |---|---|
-| `src/core/` | núcleo: servidor HTTP, conversas e fila, CLI `orca`, pessoas, transcrição |
-| `src/worker.ts`, `src/panel.tsx` | plugin do Orca: worker e painel **HTTP** |
-| `src/standalone.ts`, `scripts/admin.ts` | modo avulso e CLI de links |
-| `public/` | a página do chat (HTML, CSS, JS e renderizador) |
-| `tests/` | testes com um Orca falso (`tests/helpers.ts`) |
+| `src/core/` | core: HTTP server, conversations and queue, `orca` CLI, people, transcription |
+| `src/worker.ts`, `src/panel.tsx` | Orca plugin: worker and **HTTP** panel |
+| `src/standalone.ts`, `scripts/admin.ts` | standalone mode and the links CLI |
+| `public/` | the chat page (HTML, CSS, JS and renderer) |
+| `tests/` | tests with a fake Orca (`tests/helpers.ts`) |
 
-## Roteiro
+### Images
 
-Só itens que vêm das limitações acima:
+`docs/images/` holds the screenshots, the banner (`hero.jpg`), the logo (`logo.png`) and `social-preview.png` (1280x640), which the owner uploads in the repository's GitHub Settings as the social preview.
 
-- Streaming ou "digitando" de verdade, quando o Orca tiver eventos.
-- Usar o id do chat devolvido por `--chat new`, quando a CLI devolver.
-- Apagar conversas na página e rotação do log.
-- Testar a transcrição com um provedor real.
-- Sandbox por bot, quando o Orca tiver (hoje a proteção é o bot dedicado).
+## Roadmap
 
-## Licença
+Only items that come from the limitations above:
 
-Ainda sem licença definida (pergunta em aberto para o dono).
+- Real streaming or a "typing" indicator, once Orca has events.
+- Use the chat id returned by `--chat new`, once the CLI returns it.
+- Delete conversations from the page, and log rotation.
+- Test transcription with a real provider.
+- Per-bot sandbox, once Orca has one (today the protection is the dedicated bot).
+
+## License
+
+No license chosen yet (an open question for the owner).
