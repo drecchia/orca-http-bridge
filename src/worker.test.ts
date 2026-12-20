@@ -1,5 +1,6 @@
 // `orca plugin test .`: the real worker on a fake Orca host, with a fake Orca CLI.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import type { OrcaWorkerApi } from 'orca/worker'
 import { activateWithDeps, deactivate } from './worker.ts'
 import { FakeOrca, freePort, tmpDir, waitFor } from '../tests/helpers.ts'
 
@@ -13,7 +14,7 @@ async function setupWorker(storage: Record<string, unknown> = {}, retryDelaysMs?
   const dataRoot = tmpDir('hb-plugin-')
   const host = mockHost({ storage: storage as never, results: { 'workspace.readContext': { workspaceId: 'w1', branch: '', displayName: 'BotB', terminals: [] } } })
   const worker = await mountWorker(
-    { default: (orca: never) => activateWithDeps(orca, { orca: () => fake, listBots: async () => BOTS, dataRoot, retryDelaysMs }), deactivate },
+    { default: (orca: OrcaWorkerApi) => activateWithDeps(orca, { orca: () => fake, listBots: async () => BOTS, dataRoot, retryDelaysMs }), deactivate },
     { host }
   )
   return { worker, host, fake, dataRoot }

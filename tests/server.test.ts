@@ -31,7 +31,7 @@ async function call(base: string, method: string, p: string, token?: string, bod
     h['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
-  const res = await fetch(base + p, { method, headers: h, body: payload })
+  const res = await fetch(base + p, { method, headers: h, body: payload as BodyInit | undefined })
   const text = await res.text()
   let json: any = null
   try { json = JSON.parse(text) } catch {}

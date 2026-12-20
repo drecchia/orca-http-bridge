@@ -199,7 +199,7 @@ async function main(): Promise<void> {
     const r = await fetch(base + p, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body && !isBuf ? { 'Content-Type': 'application/json' } : {}), ...headers },
-      body: body === undefined ? undefined : isBuf ? (body as Buffer) : JSON.stringify(body)
+      body: body === undefined ? undefined : isBuf ? (body as Buffer as BodyInit) : JSON.stringify(body)
     })
     if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`)
     return r.json()
