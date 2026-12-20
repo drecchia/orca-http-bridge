@@ -3,6 +3,9 @@
   "id": "http-bridge",
   "name": "HTTP Bridge",
   "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/drecchia/orca-http-bridge",
+  "homepage": "https://github.com/drecchia/orca-http-bridge#readme",
   "description": "Chat with an Orca bot from a ChatGPT-style web page: one HTTP server per bot, a secret link per person, multiple conversations, attachments and voice.",
   "engines": {
     "orca": ">=1.4.248"
