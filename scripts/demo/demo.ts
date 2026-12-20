@@ -1,9 +1,9 @@
-// Demonstração para capturas de tela: sobe UM bot com um Orca FALSO (respostas prontas), numa pasta
-// temporária, com a pessoa "Ana" e três conversas de exemplo. Não usa o Orca nem o settings.json.
+// Demo for screenshots: starts ONE bot with a FAKE Orca (canned replies), in a temporary
+// folder, with the person "Ana" and three sample conversations. It uses neither Orca nor settings.json.
 //
-//   node scripts/demo/demo.ts [--port 8799] [--data <pasta>]
+//   node scripts/demo/demo.ts [--port 8799] [--data <folder>]
 //
-// Mostra o link de acesso no console. Só para demo/teste: não muda nada no produto.
+// Prints the access link to the console. Demo/test only: it changes nothing in the product.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -17,87 +17,87 @@ import { argValue } from '../../src/standalone.ts'
 const fence = '```'
 const REPLIES: { match: RegExp; text: string; delayMs?: number }[] = [
   {
-    match: /vendas/i,
+    match: /sales/i,
     text: [
-      'Aqui está o resumo das vendas do 3º trimestre por região (em R$ mil):',
+      'Here is the Q3 sales summary by region (in $ thousand):',
       '',
-      '| Região | Jul | Ago | Set | Total |',
+      '| Region | Jul | Aug | Sep | Total |',
       '|---|---:|---:|---:|---:|',
-      '| Sudeste | 61 | 58 | 72 | **191** |',
-      '| Sul | 42 | 48 | 55 | **145** |',
-      '| Nordeste | 28 | 35 | 39 | **102** |',
-      '| Centro-Oeste | 19 | 22 | 26 | **67** |',
+      '| Northeast | 61 | 58 | 72 | **191** |',
+      '| South | 42 | 48 | 55 | **145** |',
+      '| Midwest | 28 | 35 | 39 | **102** |',
+      '| West | 19 | 22 | 26 | **67** |',
       '',
-      '**Destaque:** setembro foi o melhor mês em todas as regiões (+19% sobre julho).',
+      '**Highlight:** September was the best month in every region (+19% over July).',
       '',
       `${fence}chart`,
       JSON.stringify({
         type: 'bar',
-        title: 'Vendas por mês (R$ mil)',
-        labels: ['Sudeste', 'Sul', 'Nordeste', 'Centro-Oeste'],
+        title: 'Sales by month ($ thousand)',
+        labels: ['Northeast', 'South', 'Midwest', 'West'],
         datasets: [
           { label: 'Jul', data: [61, 42, 28, 19] },
-          { label: 'Ago', data: [58, 48, 35, 22] },
-          { label: 'Set', data: [72, 55, 39, 26] }
+          { label: 'Aug', data: [58, 48, 35, 22] },
+          { label: 'Sep', data: [72, 55, 39, 26] }
         ]
       }),
       fence,
       '',
-      'Quer que eu compare com o trimestre anterior?'
+      'Do you want me to compare it with the previous quarter?'
     ].join('\n')
   },
   {
-    match: /fluxo/i,
+    match: /flow/i,
     text: [
-      'Claro! Este é o fluxo de aprovação que combinamos:',
+      'Sure! Here is the approval flow we agreed on:',
       '',
       `${fence}mermaid`,
       'flowchart LR',
-      '  A[Rascunho] --> B{Revisão da Ana}',
-      '  B -- ajustes --> A',
-      '  B -- ok --> C[Marketing aprova]',
-      '  C --> D((Publicado))',
+      '  A[Draft] --> B{Ana reviews}',
+      '  B -- changes --> A',
+      '  B -- ok --> C[Marketing approves]',
+      '  C --> D((Published))',
       fence,
       '',
-      'O prazo de cada etapa é de **1 dia útil**. Se a revisão pedir ajustes, o rascunho volta para a Ana.'
+      'Each step has a deadline of **1 business day**. If the review asks for changes, the draft goes back to Ana.'
     ].join('\n')
   },
   {
-    match: /reunião/i,
+    match: /meeting/i,
     text: [
-      '## Resumo da reunião de lançamento',
+      '## Launch meeting summary',
       '',
-      '- **Data de lançamento:** 15 de março',
-      '- **Público:** clientes atuais primeiro, depois campanha aberta',
-      '- **Orçamento:** mantido, com 20% para anúncios',
+      '- **Launch date:** March 15',
+      '- **Audience:** current customers first, then an open campaign',
+      '- **Budget:** unchanged, with 20% for ads',
       '',
-      '**Próximos passos**',
-      '1. Ana: rascunho dos posts até sexta',
-      '2. Marketing: aprovar textos e imagens',
-      '3. Time de vendas: preparar a oferta de lançamento'
+      '**Next steps**',
+      '1. Ana: draft the posts by Friday',
+      '2. Marketing: approve copy and images',
+      '3. Sales team: prepare the launch offer'
     ].join('\n')
   },
   {
-    match: /foto|anexo/i,
-    text: 'Serve sim! A vitrine com luz quente combina com a ideia **2 (Bastidores da loja)**. Sugestão de legenda: *"Cada detalhe pensado para você. Venha ver de perto!"*'
+    match: /photo|attach/i,
+    text: 'It does! The shop window with warm light fits idea **2 (Behind the scenes)**. Suggested caption: *"Every detail designed for you. Come see it up close!"*'
   },
   {
-    match: /legendas/i,
-    delayMs: 15 * 60_000, // fica "pensando" para mostrar a fila
-    text: 'Pronto! Legendas dos 5 posts...'
+    match: /captions/i,
+    delayMs: 15 * 60_000, // stays "thinking" to show the queue
+    text: 'Done! Captions for the 5 posts...'
   },
   {
     match: /post/i,
     text: [
-      'Aqui vão 5 ideias para o Instagram da loja:',
+      'Here are 5 ideas for the store\'s Instagram:',
       '',
-      '1. **Antes e depois** de um produto em uso',
-      '2. **Bastidores da loja**: como montamos a vitrine',
-      '3. **Dica rápida** em vídeo de 15 segundos',
-      '4. **Depoimento** de um cliente fiel',
-      '5. **Enquete** nos stories: qual cor lançar primeiro?',
+      '1. **Before and after** of a product in use',
+      '2. **Behind the scenes**: how we set up the shop window',
+      '3. **Quick tip** in a 15-second video',
+      '4. **Testimonial** from a loyal customer',
+      '5. **Poll** in stories: which color should we launch first?',
       '',
-      'Quer que eu escreva as legendas?'
+      'Do you want me to write the captions?'
     ].join('\n')
   }
 ]
@@ -105,12 +105,12 @@ const REPLIES: { match: RegExp; text: string; delayMs?: number }[] = [
 function replyFor(body: string): { text: string; delayMs: number } {
   const userText = body.slice(body.lastIndexOf('\n\n') + 2)
   const hit = REPLIES.find((r) => r.match.test(userText))
-  return { text: hit?.text ?? 'Entendi! Como posso ajudar mais?', delayMs: hit?.delayMs ?? 1200 }
+  return { text: hit?.text ?? 'Got it! How else can I help?', delayMs: hit?.delayMs ?? 1200 }
 }
 
 type DemoChat = { id: string; title: string; bot: string; entries: ReadEntry[]; readyAt: number; pendingReply: string | null }
 
-// Orca falso: guarda os chats em memória e responde com o texto pronto depois de um atraso.
+// Fake Orca: keeps chats in memory and answers with the canned text after a delay.
 class DemoOrca implements OrcaClient {
   private chats: DemoChat[] = []
   private n = 0
@@ -152,7 +152,7 @@ class DemoOrca implements OrcaClient {
   }
 }
 
-// PNG de exemplo (uma "vitrine" em gradiente), sem dependências.
+// Sample PNG (a gradient "shop window"), with no dependencies.
 function demoPng(w = 480, h = 320): Buffer {
   const raw = Buffer.alloc((w * 3 + 1) * h)
   for (let y = 0; y < h; y++) {
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const port = Number(argValue(args, '--port') ?? 8799)
   const dataDir = argValue(args, '--data') ?? fs.mkdtempSync(path.join(os.tmpdir(), 'hb-demo-'))
-  const cfg = normalizeBot({ id: 'demo', name: 'Assistente', displayName: 'Assistente', port, welcome: 'Olá! Sou o assistente da loja. Como posso ajudar?', audio: { enabled: true } })
+  const cfg = normalizeBot({ id: 'demo', name: 'Assistant', displayName: 'Assistant', port, welcome: "Hello! I'm the store assistant. How can I help?", audio: { enabled: true } })
   const server = new BotServer(cfg, { orca: new DemoOrca(), dataDir, getAudioKey: () => 'demo', pollMs: 300 })
   await server.start()
 
@@ -231,12 +231,12 @@ async function main(): Promise<void> {
     }
   }
 
-  await talk('Resumo da reunião', ['Resuma a reunião de ontem sobre o lançamento', 'Desenhe o fluxo de aprovação que combinamos'])
-  await talk('Ideias de post', ['Me dê 5 ideias de post para o Instagram da loja', { text: 'Essa foto serve para algum deles?', image: 'vitrine.png' }])
-  await talk('Vendas do trimestre', ['Mostre as vendas do trimestre por região, com tabela e gráfico'])
+  await talk('Meeting summary', ["Summarize yesterday's meeting about the launch", 'Draw the approval flow we agreed on'])
+  await talk('Post ideas', ["Give me 5 post ideas for the store's Instagram", { text: 'Does this photo work for any of them?', image: 'shop-window.png' }])
+  await talk('Quarterly sales', ['Show the quarterly sales by region, with a table and a chart'])
 
-  console.log(`Demo pronta (dados em ${dataDir}).`)
-  console.log(`Abra: ${linkFor(base, token)}`)
+  console.log(`Demo ready (data in ${dataDir}).`)
+  console.log(`Open: ${linkFor(base, token)}`)
   process.on('SIGINT', () => void server.stop().then(() => process.exit(0)))
 }
 
