@@ -355,7 +355,7 @@ Code map:
 
 ### Images
 
-`docs/images/` holds the screenshots, the banner (`hero.jpg`), the logo (`logo.png`) and `social-preview.png` (1280x640), which the owner uploads in the repository's GitHub Settings as the social preview.
+`docs/images/` holds the screenshots, the banner (`hero.jpg`), the logo (`logo.png`) and `social-preview.jpg` (1280x640), which the owner uploads in the repository's GitHub Settings as the social preview.
 
 ## Roadmap
 
