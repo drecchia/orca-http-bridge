@@ -19,17 +19,17 @@
       "id": "babyshark",
       "name": "BabyShark",
       "port": 8791,
-      "publicUrl": "https://babyshark.exemplo.com",
+      "publicUrl": "https://babyshark.example.com",
       "displayName": "BabyShark",
-      "welcome": "Olá! Sou o BabyShark. Como posso ajudar?"
+      "welcome": "Hello! I'm BabyShark. How can I help?"
     },
     {
-      "id": "outro-bot",
-      "name": "OutroBot",
+      "id": "other-bot",
+      "name": "OtherBot",
       "port": 8792,
-      "publicUrl": "https://outro.exemplo.com",
-      "displayName": "Outro bot",
-      "welcome": "Olá!",
+      "publicUrl": "https://other.example.com",
+      "displayName": "Other bot",
+      "welcome": "Hello!",
       "limits": { "messagesPerMinute": 3 },
       "audio": { "enabled": true, "apiKeyEnv": "OPENAI_API_KEY", "provider": "openai" },
       "attachments": { "files": { "enabled": false } }

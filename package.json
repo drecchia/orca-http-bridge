@@ -2,7 +2,7 @@
   "name": "orca-http-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Chat HTTP (página web) para um bot do Orca, por link secreto. Sem dependências.",
+  "description": "HTTP chat (web page) for an Orca bot, via a secret link. No dependencies.",
   "type": "module",
   "engines": { "node": ">=22.18" },
   "scripts": {

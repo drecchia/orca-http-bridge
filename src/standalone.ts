@@ -1,5 +1,5 @@
-// Modo avulso (sem o plugin): `node src/standalone.ts [--config settings.json] [--bot <id>]`.
-// Um processo, um servidor HTTP por bot (cada um na sua porta e com a sua pasta em data/<id>/).
+// Standalone mode (without the plugin): `node src/standalone.ts [--config settings.json] [--bot <id>]`.
+// One process, one HTTP server per bot (each on its own port and with its own folder in data/<id>/).
 import fs from 'node:fs'
 import path from 'node:path'
 import { normalizeBot } from './core/config.ts'
@@ -12,12 +12,12 @@ export type StandaloneBot = { cfg: BotConfig; dataDir: string; apiKeyEnv: string
 export type StandaloneSettings = { orcaCli: string; bots: StandaloneBot[] }
 
 export function loadStandaloneSettings(file: string): StandaloneSettings {
-  if (!fs.existsSync(file)) throw new Error(`${file} não existe. Copie settings.example.json para settings.json.`)
+  if (!fs.existsSync(file)) throw new Error(`${file} does not exist. Copy settings.example.json to settings.json.`)
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
   const base = path.dirname(path.resolve(file))
   const dataDir = path.resolve(base, String(raw.dataDir ?? 'data'))
   const defaultKeyEnv = String(raw.audio?.apiKeyEnv ?? 'OPENROUTER_API_KEY')
-  if (!Array.isArray(raw.bots) || raw.bots.length === 0) throw new Error('settings.json: "bots" precisa ter ao menos um bot.')
+  if (!Array.isArray(raw.bots) || raw.bots.length === 0) throw new Error('settings.json: "bots" must have at least one bot.')
   const ids = new Set<string>()
   const ports = new Set<number>()
   const bots = raw.bots.map((entry: any, i: number) => {
@@ -27,8 +27,8 @@ export function loadStandaloneSettings(file: string): StandaloneSettings {
     } catch (err) {
       throw new Error(`settings.json bots[${i}]: ${(err as Error).message}`)
     }
-    if (ids.has(cfg.id)) throw new Error(`settings.json: id repetido ${cfg.id}`)
-    if (ports.has(cfg.port)) throw new Error(`settings.json: porta repetida ${cfg.port}`)
+    if (ids.has(cfg.id)) throw new Error(`settings.json: duplicate id ${cfg.id}`)
+    if (ports.has(cfg.port)) throw new Error(`settings.json: duplicate port ${cfg.port}`)
     ids.add(cfg.id)
     ports.add(cfg.port)
     return { cfg, dataDir: path.join(dataDir, cfg.id), apiKeyEnv: String(entry?.audio?.apiKeyEnv ?? defaultKeyEnv) }
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     })
     await server.start()
     servers.push(server)
-    console.log(`[${b.cfg.id}] bot "${b.cfg.name}" em http://${b.cfg.host}:${b.cfg.port}  (URL pública: ${b.cfg.publicUrl})`)
+    console.log(`[${b.cfg.id}] bot "${b.cfg.name}" at http://${b.cfg.host}:${b.cfg.port}  (public URL: ${b.cfg.publicUrl})`)
   }
   const stop = async () => {
     await Promise.all(servers.map((s) => s.stop()))
@@ -75,7 +75,7 @@ async function main(): Promise<void> {
   process.on('SIGTERM', stop)
 }
 
-// import.meta.main: só roda quando chamado direto (não quando importado pela CLI de admin ou testes).
+// import.meta.main: runs only when called directly (not when imported by the admin CLI or tests).
 if ((import.meta as { main?: boolean }).main) {
   main().catch((err) => {
     console.error(err instanceof Error ? err.message : err)

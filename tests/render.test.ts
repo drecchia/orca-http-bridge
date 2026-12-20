@@ -1,4 +1,4 @@
-// Renderizador da página (public/render.js) com um document falso: só confere a árvore de nós montada.
+// Page renderer (public/render.js) with a fake document: only checks the built node tree.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import '../public/render.js'
@@ -57,7 +57,7 @@ function all(n: FakeNode): FakeNode[] {
   return [n, ...n.childNodes.flatMap(all)]
 }
 
-// HTML do que foi montado (texto escapado), só para comparar nos testes.
+// HTML of what was built (escaped text), only for comparing in the tests.
 function html(n: FakeNode): string {
   if (n.nodeName === '#text') return n.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const attrs = [...n.attrs].map(([k, v]) => ` ${k}="${v}"`).join('')
@@ -67,102 +67,102 @@ function html(n: FakeNode): string {
 
 function assertSafe(root: FakeNode) {
   for (const n of all(root)) {
-    assert.ok(!['script', 'iframe', 'img', 'object', 'embed', 'style', 'link', 'foreignobject'].includes(n.nodeName.toLowerCase()), `elemento proibido: ${n.nodeName}`)
+    assert.ok(!['script', 'iframe', 'img', 'object', 'embed', 'style', 'link', 'foreignobject'].includes(n.nodeName.toLowerCase()), `forbidden element: ${n.nodeName}`)
     for (const [k, v] of n.attrs) {
-      assert.ok(!/^on/i.test(k), `atributo proibido: ${k}`)
+      assert.ok(!/^on/i.test(k), `forbidden attribute: ${k}`)
       assert.ok(k !== 'style', 'style inline')
       if (k === 'href') assert.match(v, /^(https?:|mailto:)/)
     }
   }
 }
 
-test('tabela vira <table> com cabeçalho, alinhamento e inline dentro das células', () => {
-  const root = render('| Nome | Qtd |\n|:-----|----:|\n| **Ana** | 3 |\n| Bia \\| B | `7` |')
+test('table becomes <table> with header, alignment and inline inside cells', () => {
+  const root = render('| Name | Qty |\n|:-----|----:|\n| **Ana** | 3 |\n| Bia \\| B | `7` |')
   assert.equal(
     html(root),
-    '<div class="table-wrap"><table><thead><tr><th class="al-left">Nome</th><th class="al-right">Qtd</th></tr></thead>' +
+    '<div class="table-wrap"><table><thead><tr><th class="al-left">Name</th><th class="al-right">Qty</th></tr></thead>' +
       '<tbody><tr><td class="al-left"><strong>Ana</strong></td><td class="al-right">3</td></tr>' +
       '<tr><td class="al-left">Bia | B</td><td class="al-right"><code>7</code></td></tr></tbody></table></div>'
   )
 })
 
-test('link javascript: (e data:, relativo) não vira link; http/https/mailto viram, com rel e target', () => {
-  const root = render('[clique](javascript:alert(1)) [x](JaVaScRiPt:alert(1)) [d](data:text/html,oi) [r](/api/me) [ok](https://exemplo.com/a?b=1) <mailto:a@b.com> e https://site.com/x.')
+test('javascript: link (and data:, relative) does not become a link; http/https/mailto do, with rel and target', () => {
+  const root = render('[click](javascript:alert(1)) [x](JaVaScRiPt:alert(1)) [d](data:text/html,hi) [r](/api/me) [ok](https://example.com/a?b=1) <mailto:a@b.com> and https://site.com/x.')
   assertSafe(root)
   const links = all(root).filter((n) => n.nodeName === 'a')
-  assert.deepEqual(links.map((a) => a.attrs.get('href')), ['https://exemplo.com/a?b=1', 'mailto:a@b.com', 'https://site.com/x'])
+  assert.deepEqual(links.map((a) => a.attrs.get('href')), ['https://example.com/a?b=1', 'mailto:a@b.com', 'https://site.com/x'])
   for (const a of links) {
     assert.equal(a.attrs.get('target'), '_blank')
     assert.equal(a.attrs.get('rel'), 'noopener noreferrer nofollow')
   }
-  assert.match(root.textContent, /clique/)
+  assert.match(root.textContent, /click/)
   assert.ok(!html(root).includes('href="javascript'))
   assert.equal(R.safeUrl('java\nscript:alert(1)'), null)
   assert.equal(R.safeUrl(' javascript:alert(1)'), null)
 })
 
-test('<script>, <img onerror> e <iframe> aparecem como texto', () => {
-  const evil = '<script>alert(1)</script>\n\n<img src=x onerror="alert(1)">\n\n<iframe src="https://mau.com"></iframe>\n\n- <b onclick="x()">item</b>\n\n| <svg onload=alert(1)> |\n|---|\n| <style>*{}</style> |'
+test('<script>, <img onerror> and <iframe> show up as text', () => {
+  const evil = '<script>alert(1)</script>\n\n<img src=x onerror="alert(1)">\n\n<iframe src="https://evil.com"></iframe>\n\n- <b onclick="x()">item</b>\n\n| <svg onload=alert(1)> |\n|---|\n| <style>*{}</style> |'
   const root = render(evil)
   assertSafe(root)
   const text = root.textContent
   assert.ok(text.includes('<script>alert(1)</script>'))
   assert.ok(text.includes('<img src=x onerror="alert(1)">'))
-  assert.ok(text.includes('<iframe src="https://mau.com"></iframe>'))
+  assert.ok(text.includes('<iframe src="https://evil.com"></iframe>'))
   assert.ok(text.includes('<svg onload=alert(1)>'))
-  // Também dentro de blocos de código, gráfico e mermaid.
+  // Also inside code, chart and mermaid blocks.
   assertSafe(render('```html\n<script>alert(1)</script>\n```\n\n```chart\n{"type":"bar","title":"<img onerror=x>","labels":["<script>"],"datasets":[{"label":"<b>","data":[1]}]}\n```\n\n```mermaid\ngraph TD; A["<img src=x onerror=alert(1)>"]-->B\n```'))
 })
 
-test('listas aninhadas, ordenadas e com parágrafo', () => {
-  const root = render('- um\n- dois\n  - dois.a\n  - dois.b\n    1. fundo\n- três\n\n3. c\n4. d')
+test('nested lists, ordered lists and lists with paragraphs', () => {
+  const root = render('- one\n- two\n  - two.a\n  - two.b\n    1. deep\n- three\n\n3. c\n4. d')
   assert.equal(
     html(root),
-    '<ul><li>um</li><li><p>dois</p><ul><li>dois.a</li><li><p>dois.b</p><ol><li>fundo</li></ol></li></ul></li><li>três</li></ul><ol start="3"><li>c</li><li>d</li></ol>'
+    '<ul><li>one</li><li><p>two</p><ul><li>two.a</li><li><p>two.b</p><ol><li>deep</li></ol></li></ul></li><li>three</li></ul><ol start="3"><li>c</li><li>d</li></ol>'
   )
 })
 
-test('blocos de código: linguagem, realce por spans, conteúdo literal; bloco sem fechamento vai até o fim', () => {
-  const root = render('Antes\n\n```js\nconst x = "<b>" // nota\n```\n\n```\n**não é negrito**\n```\n\n```python\ndef f(): return 1')
+test('code blocks: language, highlighting with spans, literal content; an unclosed block runs to the end', () => {
+  const root = render('Before\n\n```js\nconst x = "<b>" // note\n```\n\n```\n**not bold**\n```\n\n```python\ndef f(): return 1')
   assertSafe(root)
   const codes = all(root).filter((n) => n.nodeName === 'code')
   assert.equal(codes.length, 3)
   assert.equal(codes[0].className, 'lang-js')
-  assert.equal(codes[0].textContent, 'const x = "<b>" // nota')
+  assert.equal(codes[0].textContent, 'const x = "<b>" // note')
   const spans = codes[0].childNodes.filter((n) => n.nodeName === 'span').map((n) => [n.className, n.textContent])
-  assert.deepEqual(spans, [['hl-k', 'const'], ['hl-s', '"<b>"'], ['hl-c', '// nota']])
-  assert.equal(codes[1].textContent, '**não é negrito**')
+  assert.deepEqual(spans, [['hl-k', 'const'], ['hl-s', '"<b>"'], ['hl-c', '// note']])
+  assert.equal(codes[1].textContent, '**not bold**')
   assert.equal(codes[2].textContent, 'def f(): return 1')
   assert.ok(!all(root).some((n) => n.nodeName === 'strong'))
 })
 
-test('títulos, ênfase, riscado, citação, linha, quebra de linha e escapes', () => {
-  const root = render('## Título *x*\n\nUm **negrito** e *itálico* e _também_ e ~~riscado~~ e snake_case_nome e 2*3*4.\nlinha 2 \\*literal\\*\n\n> citação\n\n---')
+test('headings, emphasis, strikethrough, quote, rule, line break and escapes', () => {
+  const root = render('## Title *x*\n\nA **bold** and *italic* and _also_ and ~~struck~~ and snake_case_name and 2*3*4.\nline 2 \\*literal\\*\n\n> quote\n\n---')
   assert.equal(
     html(root),
-    '<h2>Título <em>x</em></h2><p>Um <strong>negrito</strong> e <em>itálico</em> e <em>também</em> e <del>riscado</del> e snake_case_nome e 2<em>3</em>4.<br></br>linha 2 *literal*</p><blockquote><p>citação</p></blockquote><hr></hr>'
+    '<h2>Title <em>x</em></h2><p>A <strong>bold</strong> and <em>italic</em> and <em>also</em> and <del>struck</del> and snake_case_name and 2<em>3</em>4.<br></br>line 2 *literal*</p><blockquote><p>quote</p></blockquote><hr></hr>'
   )
 })
 
-test('```chart vira SVG (bar, line, pie); JSON inválido mostra o código com aviso', () => {
-  const bar = render('```chart\n{"type":"bar","title":"Vendas","labels":["Jan","Fev"],"datasets":[{"label":"2025","data":[3,5]},{"label":"2026","data":[4,-1]}]}\n```')
+test('```chart becomes SVG (bar, line, pie); invalid JSON shows the code with a notice', () => {
+  const bar = render('```chart\n{"type":"bar","title":"Sales","labels":["Jan","Feb"],"datasets":[{"label":"2025","data":[3,5]},{"label":"2026","data":[4,-1]}]}\n```')
   const svg = all(bar).find((n) => n.nodeName === 'svg')!
   assert.equal(svg.ns, 'http://www.w3.org/2000/svg')
-  assert.equal(all(bar).filter((n) => n.nodeName === 'rect' && n.childNodes.some((c) => c.nodeName === 'title')).length, 4) // 2 séries x 2 rótulos (fora a legenda)
-  assert.ok(bar.textContent.includes('Vendas'))
+  assert.equal(all(bar).filter((n) => n.nodeName === 'rect' && n.childNodes.some((c) => c.nodeName === 'title')).length, 4) // 2 series x 2 labels (not counting the legend)
+  assert.ok(bar.textContent.includes('Sales'))
   const line = render('```chart\n{"type":"line","labels":["a","b","c"],"datasets":[{"label":"s","data":[1,2,3]}]}\n```')
   assert.equal(all(line).filter((n) => n.nodeName === 'polyline').length, 1)
   const pie = render('```chart\n{"type":"pie","labels":["a","b"],"datasets":[{"data":[1,3]}]}\n```')
   assert.equal(all(pie).filter((n) => n.nodeName === 'path').length, 2)
-  for (const bad of ['{nada', '{"type":"radar","datasets":[{"data":[1]}]}', '{"type":"bar","datasets":[{"data":["x"]}]}', '[]']) {
+  for (const bad of ['{nothing', '{"type":"radar","datasets":[{"data":[1]}]}', '{"type":"bar","datasets":[{"data":["x"]}]}', '[]']) {
     const r = render('```chart\n' + bad + '\n```')
     assert.ok(!all(r).some((n) => n.nodeName === 'svg'), bad)
-    assert.match(r.textContent, /Não consegui desenhar o gráfico/)
+    assert.match(r.textContent, /Could not draw the chart/)
     assert.ok(r.textContent.includes(bad))
   }
 })
 
-test('```mermaid fica como código marcado para desenhar depois', () => {
+test('```mermaid stays as code marked to be drawn later', () => {
   const root = render('```mermaid\ngraph TD; A-->B\n```')
   const box = all(root).find((n) => n.attrs.get('data-mermaid') === '1')!
   assert.ok(box)

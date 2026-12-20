@@ -1,8 +1,8 @@
-// Worker do plugin (trusted-worker), no mesmo padrão do orca-telegram-bridge: o dono abre um bot
-// no Orca, abre o painel "HTTP" e liga o bridge só para esse bot, com a config dele.
-// Cada bot ligado = um servidor HTTP próprio (src/core/server.ts), na sua porta e na sua pasta
-// ~/.orca-http-bridge/<id do bot>/. Pessoas, links, conversas, anexos e logs ficam separados por bot.
-// Fala com o Orca só pela CLI oficial e pela API de plugin; não lê arquivos internos do Orca.
+// Plugin worker (trusted-worker), following the same pattern as orca-telegram-bridge: the owner opens a bot
+// in Orca, opens the "HTTP" panel and turns the bridge on just for that bot, with its own settings.
+// Each enabled bot = its own HTTP server (src/core/server.ts), on its own port and in its own folder
+// ~/.orca-http-bridge/<bot id>/. People, links, conversations, attachments and logs are kept separate per bot.
+// Talks to Orca only through the official CLI and the plugin API; never reads Orca's internal files.
 import os from 'node:os'
 import path from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -16,7 +16,7 @@ import type { BotView, FocusedBot, OrcaBot, PanelBotConfig } from './protocol.ts
 
 const STORAGE_BOTS = 'bots'
 const STATUS_BAR_ID = 'http-status'
-// Porta ainda presa (ex.: o worker anterior ainda fechando depois de um reinício): tenta de novo.
+// Port still held (e.g. the previous worker is still shutting down after a restart): try again.
 const DEFAULT_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000, 30000]
 const audioSecretKey = (botId: string) => `audioKey.${botId}`
 
@@ -26,21 +26,21 @@ export type WorkerDeps = {
   orca: () => OrcaClient
   listBots: () => Promise<OrcaBot[]>
   dataRoot: string
-  retryDelaysMs?: number[] // esperas entre tentativas quando a porta está em uso (EADDRINUSE)
+  retryDelaysMs?: number[] // delays between attempts while the port is in use (EADDRINUSE)
 }
 
 type Runtime = {
   server: BotServer | null
   status: 'stopped' | 'running' | 'error'
   error: string | null
-  key: string // config com que subiu: mesma config + já ativo = start não faz nada
+  key: string // config it started with: same config + already running = start does nothing
   retry: NodeJS.Timeout | null
 }
 
 function errText(err: unknown): string {
   const e = err as NodeJS.ErrnoException
-  if (e?.code === 'EADDRINUSE') return 'Porta em uso por outro programa (ou outro bot).'
-  if (e?.code === 'EACCES') return 'Sem permissão para usar esta porta.'
+  if (e?.code === 'EADDRINUSE') return 'Port in use by another program (or another bot).'
+  if (e?.code === 'EACCES') return 'No permission to use this port.'
   return e instanceof Error ? e.message : String(err)
 }
 
@@ -99,7 +99,7 @@ export class HttpBridgeManager {
     this.orca.panels.post('http.changed', { botId })
   }
 
-  // Um start/stop por vez para cada bot: dois starts juntos não brigam pela mesma porta.
+  // One start/stop at a time per bot: two concurrent starts never fight over the same port.
   private serial(botId: string, fn: () => Promise<void>): Promise<void> {
     const next = (this.ops.get(botId) ?? Promise.resolve()).then(fn, fn)
     const tail = next.catch(() => {})
@@ -118,7 +118,7 @@ export class HttpBridgeManager {
     return this.serial(botId, () => this.stopNow(botId))
   }
 
-  // Idempotente: já ativo com a mesma config = não faz nada. Porta em uso = tenta de novo com espera crescente.
+  // Idempotent: already running with the same config = does nothing. Port in use = retry with growing delays.
   private async startNow(botId: string, attempt: number): Promise<void> {
     const s = this.stored[botId]
     if (!s) return
@@ -128,7 +128,7 @@ export class HttpBridgeManager {
     } catch (err) {
       await this.stopNow(botId)
       this.runtimes.set(botId, { server: null, status: 'error', error: errText(err), key: '', retry: null })
-      this.orca.log(`[${s.name}] não iniciou: ${errText(err)}`)
+      this.orca.log(`[${s.name}] failed to start: ${errText(err)}`)
       this.syncStatusBar()
       return
     }
@@ -148,7 +148,7 @@ export class HttpBridgeManager {
       await server.start()
       rt.server = server
       rt.status = 'running'
-      this.orca.log(`[${cfg.name}] HTTP ativo em http://${cfg.host}:${cfg.port}${attempt ? ` (tentativa ${attempt + 1})` : ''}`)
+      this.orca.log(`[${cfg.name}] HTTP active at http://${cfg.host}:${cfg.port}${attempt ? ` (attempt ${attempt + 1})` : ''}`)
     } catch (err) {
       rt.status = 'error'
       rt.error = errText(err)
@@ -156,11 +156,11 @@ export class HttpBridgeManager {
       const delays = this.deps.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
       const delay = code === 'EADDRINUSE' ? delays[attempt] : undefined
       if (delay !== undefined) {
-        rt.error += ` Tentando de novo em ${delay / 1000} s (${attempt + 1}/${delays.length}).`
+        rt.error += ` Retrying in ${delay / 1000} s (${attempt + 1}/${delays.length}).`
         rt.retry = setTimeout(() => {
           rt.retry = null
           void this.serial(botId, async () => {
-            // Desligado, reconfigurado ou parado nesse meio tempo: esta tentativa não vale mais.
+            // Disabled, reconfigured or stopped in the meantime: this attempt no longer applies.
             if (this.runtimes.get(botId) !== rt || !this.stored[botId]?.enabled) return
             await this.startNow(botId, attempt + 1)
             this.changed(botId)
@@ -168,7 +168,7 @@ export class HttpBridgeManager {
         }, delay)
         rt.retry.unref?.()
       }
-      this.orca.log(`[${cfg.name}] não iniciou em http://${cfg.host}:${cfg.port} (${code ?? 'erro'}): ${rt.error}`)
+      this.orca.log(`[${cfg.name}] failed to start at http://${cfg.host}:${cfg.port} (${code ?? 'error'}): ${rt.error}`)
     }
     this.syncStatusBar()
   }
@@ -183,25 +183,25 @@ export class HttpBridgeManager {
     this.syncStatusBar()
   }
 
-  // O item na barra de status também mantém o worker sempre ligado: o Orca não desliga por ociosidade
-  // um worker com statusBarItems (sem isso, o servidor HTTP morria ~5 min depois do último uso do painel).
+  // The status bar item also keeps the worker alive: Orca does not shut down an idle worker
+  // that has statusBarItems (without it, the HTTP server died ~5 min after the panel was last used).
   private syncStatusBar(): void {
     const all = [...this.runtimes.entries()]
     const running = all.filter(([, r]) => r.status === 'running').length
     const failed = all.filter(([, r]) => r.status === 'error').length
-    const names = all.map(([id, r]) => `${this.stored[id]?.name ?? id}: ${r.status === 'running' ? 'ativo' : r.status === 'error' ? 'erro' : 'parado'}`)
+    const names = all.map(([id, r]) => `${this.stored[id]?.name ?? id}: ${r.status === 'running' ? 'active' : r.status === 'error' ? 'error' : 'stopped'}`)
     const params = {
       id: STATUS_BAR_ID,
-      text: failed ? `HTTP: ${failed} com erro` : `HTTP: ${running} ativo${running === 1 ? '' : 's'}`,
+      text: failed ? `HTTP: ${failed} failed` : `HTTP: ${running} active`,
       tone: (failed ? 'danger' : running ? 'success' : 'neutral') as 'danger' | 'success' | 'neutral',
-      tooltip: names.length ? `HTTP Bridge\n${names.join('\n')}` : 'HTTP Bridge: nenhum bot ligado'
+      tooltip: names.length ? `HTTP Bridge\n${names.join('\n')}` : 'HTTP Bridge: no bot enabled'
     }
     this.orca.host.call('statusBar.update', params).then(
       () => {
         this.statusBarFailed = false
       },
       (err) => {
-        if (!this.statusBarFailed) this.orca.log(`barra de status: ${errText(err)}`)
+        if (!this.statusBarFailed) this.orca.log(`status bar: ${errText(err)}`)
         this.statusBarFailed = true
       }
     )
@@ -236,10 +236,10 @@ export class HttpBridgeManager {
     } catch (err) {
       throw Object.assign(new Error(errText(err)), { code: 'invalid_params' })
     }
-    // Cada bot na sua porta.
+    // Each bot on its own port.
     for (const [otherId, other] of Object.entries(this.stored)) {
       if (otherId !== botId && Number(other.config?.port) === cfg.port) {
-        throw Object.assign(new Error(`A porta ${cfg.port} já é do bot ${other.name}.`), { code: 'conflict' })
+        throw Object.assign(new Error(`Port ${cfg.port} is already used by bot ${other.name}.`), { code: 'conflict' })
       }
     }
     const prev = this.stored[botId]
@@ -298,13 +298,13 @@ export class HttpBridgeManager {
       this.botsCache = { at: Date.now(), bots }
       return { bots, error: null }
     } catch (err) {
-      return { bots: this.botsCache?.bots ?? [], error: `Não consegui listar os bots do Orca: ${errText(err)}` }
+      return { bots: this.botsCache?.bots ?? [], error: `Could not list the Orca bots: ${errText(err)}` }
     }
   }
 
-  // O bot aberto na barra lateral: o Orca foca a "home" do bot. Comparamos o nome do workspace
-  // focado com os nomes de `orca bot list` (sem ler arquivos internos do Orca). Se não bater,
-  // o painel deixa o dono escolher o bot numa lista.
+  // The bot open in the sidebar: Orca focuses the bot's "home". We compare the focused workspace's
+  // name with the names from `orca bot list` (without reading Orca's internal files). If nothing matches,
+  // the panel lets the owner pick the bot from a list.
   async focusedBot(): Promise<FocusedBot> {
     let ctx: { displayName?: string } | null
     try {
@@ -322,7 +322,7 @@ export class HttpBridgeManager {
 
 function checkId(botId: string): void {
   if (typeof botId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(botId)) {
-    throw Object.assign(new Error('botId inválido.'), { code: 'invalid_params' })
+    throw Object.assign(new Error('Invalid botId.'), { code: 'invalid_params' })
   }
 }
 

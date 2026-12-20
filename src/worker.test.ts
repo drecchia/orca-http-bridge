@@ -1,4 +1,4 @@
-// `orca plugin test .`: o worker real sobre um host falso do Orca, com um Orca CLI falso.
+// `orca plugin test .`: the real worker on a fake Orca host, with a fake Orca CLI.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { activateWithDeps, deactivate } from './worker.ts'
 import { FakeOrca, freePort, tmpDir, waitFor } from '../tests/helpers.ts'
@@ -19,7 +19,7 @@ async function setupWorker(storage: Record<string, unknown> = {}, retryDelaysMs?
   return { worker, host, fake, dataRoot }
 }
 
-test('liga o HTTP só para um bot; link do bot A não abre o bot B', async () => {
+test('enables HTTP for one bot only; a link for bot A does not open bot B', async () => {
   const { worker, host } = await setupWorker()
   const [pa, pb] = [await freePort(), await freePort()]
   const a = { botId: 'bot-a-id', name: 'BotA' }
@@ -29,11 +29,11 @@ test('liga o HTTP só para um bot; link do bot A não abre o bot B', async () =>
   assert.equal(va.configured, false)
   assert.equal(va.status, 'stopped')
 
-  await worker.request('http.saveConfig', { ...a, config: { ...va.config, port: pa, publicUrl: 'https://a.exemplo.com' } })
+  await worker.request('http.saveConfig', { ...a, config: { ...va.config, port: pa, publicUrl: 'https://a.example.com' } })
   const vb = await worker.request('http.getBot', b)
   await worker.request('http.saveConfig', { ...b, config: { ...vb.config, port: pb } })
-  // Porta repetida é recusada.
-  await assert.rejects(worker.request('http.saveConfig', { ...b, config: { ...vb.config, port: pa } }), /porta/i)
+  // A duplicate port is rejected.
+  await assert.rejects(worker.request('http.saveConfig', { ...b, config: { ...vb.config, port: pa } }), /port/i)
 
   const onA = await worker.request('http.setEnabled', { ...a, enabled: true })
   assert.equal(onA.status, 'running', String(onA.error))
@@ -41,7 +41,7 @@ test('liga o HTTP só para um bot; link do bot A não abre o bot B', async () =>
   assert.equal(onB.status, 'running', String(onB.error))
 
   const { link, view } = await worker.request('http.addPerson', { ...a, personName: 'Ana' })
-  assert.match(link, /^https:\/\/a\.exemplo\.com\/#t=[A-Za-z0-9_-]{43}$/)
+  assert.match(link, /^https:\/\/a\.example\.com\/#t=[A-Za-z0-9_-]{43}$/)
   assert.equal(view.people.length, 1)
   assert.ok(!JSON.stringify(view).includes(link.split('#t=')[1]))
   const token = link.split('#t=')[1]
@@ -52,17 +52,17 @@ test('liga o HTTP só para um bot; link do bot A não abre o bot B', async () =>
   assert.equal(meB.status, 401)
   assert.equal((await worker.request('http.getBot', b)).people.length, 0)
 
-  // Revogar fecha o link.
+  // Revoking closes the link.
   await worker.request('http.revokePerson', { ...a, userId: view.people[0].id })
   assert.equal((await fetch(`http://127.0.0.1:${pa}/api/me`, { headers: { Authorization: `Bearer ${token}` } })).status, 401)
 
-  // Chave de áudio vai para os secrets do plugin, por bot.
-  const withKey = await worker.request('http.setAudioKey', { ...a, key: 'sk-teste' })
+  // The audio key goes to the plugin secrets, per bot.
+  const withKey = await worker.request('http.setAudioKey', { ...a, key: 'sk-test' })
   assert.equal(withKey.audioKeySet, true)
-  assert.equal(host.data().secrets['audioKey.bot-a-id'], 'sk-teste')
+  assert.equal(host.data().secrets['audioKey.bot-a-id'], 'sk-test')
   assert.equal((await worker.request('http.getBot', b)).audioKeySet, false)
 
-  // Desligar fecha a porta.
+  // Disabling closes the port.
   const off = await worker.request('http.setEnabled', { ...a, enabled: false })
   assert.equal(off.status, 'stopped')
   await assert.rejects(fetch(`http://127.0.0.1:${pa}/api/me`))
@@ -75,7 +75,7 @@ test('liga o HTTP só para um bot; link do bot A não abre o bot B', async () =>
   await assert.rejects(fetch(`http://127.0.0.1:${pb}/api/me`))
 })
 
-test('o bot ligado volta a subir quando o worker reinicia; bot focado vem do workspace', async () => {
+test('an enabled bot comes back up when the worker restarts; the focused bot comes from the workspace', async () => {
   const port = await freePort()
   const first = await setupWorker()
   const v = await first.worker.request('http.getBot', { botId: 'bot-b-id', name: 'BotB' })
@@ -86,7 +86,7 @@ test('o bot ligado volta a subir quando o worker reinicia; bot focado vem do wor
 
   await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`))
 
-  // Worker novo (Orca reiniciou ou recriou o worker): o servidor volta sozinho, sem ninguém abrir o painel.
+  // New worker (Orca restarted or recreated the worker): the server comes back on its own, without anyone opening the panel.
   const second = await setupWorker(saved)
   const health = await fetch(`http://127.0.0.1:${port}/healthz`)
   assert.equal(health.status, 200)
@@ -95,14 +95,14 @@ test('o bot ligado volta a subir quando o worker reinicia; bot focado vem do wor
   assert.equal(again.status, 'running')
   const bar = second.host.callsOf('statusBar.update').at(-1) as { id: string; text: string; tone: string }
   assert.equal(bar.id, 'http-status')
-  assert.equal(bar.text, 'HTTP: 1 ativo')
+  assert.equal(bar.text, 'HTTP: 1 active')
   assert.equal(bar.tone, 'success')
   assert.deepEqual(second.worker.refusals, [])
   assert.deepEqual(await second.worker.request('http.focusedBot'), { kind: 'bot', bot: { id: 'bot-b-id', name: 'BotB' } })
   await second.worker.deactivate()
 })
 
-test('porta ocupada vira erro claro, sem derrubar o worker', async () => {
+test('a busy port becomes a clear error without crashing the worker', async () => {
   const { worker } = await setupWorker()
   const port = await freePort()
   const net = await import('node:net')
@@ -112,12 +112,12 @@ test('porta ocupada vira erro claro, sem derrubar o worker', async () => {
   await worker.request('http.saveConfig', { botId: 'bot-a-id', name: 'BotA', config: { ...v.config, port } })
   const on = await worker.request('http.setEnabled', { botId: 'bot-a-id', name: 'BotA', enabled: true })
   assert.equal(on.status, 'error')
-  assert.match(String(on.error), /Porta em uso/)
+  assert.match(String(on.error), /Port in use/)
   await new Promise((r) => blocker.close(r))
   await worker.deactivate()
 })
 
-test('start idempotente: ligar de novo ou dois starts juntos não reiniciam nem brigam pela porta', async () => {
+test('idempotent start: enabling again or two concurrent starts neither restart nor fight over the port', async () => {
   const { worker } = await setupWorker()
   const port = await freePort()
   const a = { botId: 'bot-a-id', name: 'BotA' }
@@ -126,17 +126,17 @@ test('start idempotente: ligar de novo ou dois starts juntos não reiniciam nem 
   const both = await Promise.all([worker.request('http.setEnabled', { ...a, enabled: true }), worker.request('http.setEnabled', { ...a, enabled: true })])
   for (const r of both) assert.equal(r.status, 'running', String(r.error))
   await worker.request('http.setEnabled', { ...a, enabled: true })
-  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port } }) // mesma config
-  assert.equal(worker.logs.filter((l) => /HTTP ativo/.test(l)).length, 1)
+  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port } }) // same config
+  assert.equal(worker.logs.filter((l) => /HTTP active/.test(l)).length, 1)
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
-  // Config nova: aí sim reinicia.
-  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port, welcome: 'Oi' } })
-  assert.equal(worker.logs.filter((l) => /HTTP ativo/.test(l)).length, 2)
+  // New config: now it does restart.
+  await worker.request('http.saveConfig', { ...a, config: { ...v.config, port, welcome: 'Hi' } })
+  assert.equal(worker.logs.filter((l) => /HTTP active/.test(l)).length, 2)
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
   await worker.deactivate()
 })
 
-test('porta presa (EADDRINUSE) ao reiniciar: tenta de novo sozinho e sobe quando a porta solta', async () => {
+test('port held (EADDRINUSE) on restart: retries on its own and starts once the port is free', async () => {
   const port = await freePort()
   const net = await import('node:net')
   const blocker = net.createServer()
@@ -145,8 +145,8 @@ test('porta presa (EADDRINUSE) ao reiniciar: tenta de novo sozinho e sobe quando
   const { worker } = await setupWorker(storage, [50, 50, 100, 100, 200, 200, 400])
   const first = await worker.request('http.getBot', { botId: 'bot-a-id', name: 'BotA' })
   assert.equal(first.status, 'error')
-  assert.match(String(first.error), /Porta em uso.*Tentando de novo/)
-  assert.ok(worker.logs.some((l) => /não iniciou .*EADDRINUSE/.test(l)), worker.logs.join('\n'))
+  assert.match(String(first.error), /Port in use.*Retrying/)
+  assert.ok(worker.logs.some((l) => /failed to start .*EADDRINUSE/.test(l)), worker.logs.join('\n'))
   await new Promise((r) => blocker.close(r))
   await waitFor(async () => (await worker.request('http.getBot', { botId: 'bot-a-id', name: 'BotA' })).status === 'running')
   assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
@@ -155,7 +155,7 @@ test('porta presa (EADDRINUSE) ao reiniciar: tenta de novo sozinho e sobe quando
   await assert.rejects(fetch(`http://127.0.0.1:${port}/healthz`))
 })
 
-test('desligar cancela as novas tentativas', async () => {
+test('disabling cancels the pending retries', async () => {
   const port = await freePort()
   const net = await import('node:net')
   const blocker = net.createServer()

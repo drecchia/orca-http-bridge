@@ -1,4 +1,4 @@
-// Orca falso para testes: guarda chats em memória e responde "eco: <última linha>".
+// Fake Orca for tests: keeps chats in memory and replies "echo: <last line>".
 import net from 'node:net'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -9,7 +9,7 @@ type FakeChat = { id: string; title: string; bot: string; entries: ReadEntry[]; 
 
 export class FakeOrca implements OrcaClient {
   chats: FakeChat[] = []
-  sent: string[] = [] // todo corpo enviado ao "bot"
+  sent: string[] = [] // every body sent to the "bot"
   delayMs = 0
   private n = 0
 
@@ -18,7 +18,7 @@ export class FakeOrca implements OrcaClient {
     const last = body.trim().split('\n').pop() ?? ''
     chat.busyUntil = Date.now() + this.delayMs
     chat.entries.push({ kind: 'tool', text: 'Read ...' })
-    chat.entries.push({ kind: 'message', role: 'assistant', text: `eco: ${last}` })
+    chat.entries.push({ kind: 'message', role: 'assistant', text: `echo: ${last}` })
   }
 
   async listChats(bot: string): Promise<ChatInfo[]> {
@@ -68,7 +68,7 @@ export async function waitFor<T>(fn: () => Promise<T | null | undefined | false>
   for (;;) {
     const v = await fn()
     if (v) return v
-    if (Date.now() > until) throw new Error('waitFor: tempo esgotado')
+    if (Date.now() > until) throw new Error('waitFor: timed out')
     await new Promise((r) => setTimeout(r, 20))
   }
 }

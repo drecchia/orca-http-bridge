@@ -78,7 +78,7 @@ Under the hood:
 - The history (user text + the bot's final reply) is stored in `conversations/<id>.json`, written atomically. Bot tool calls are not shown.
 - The API is asynchronous (the page polls every 2 s) because the Cloudflare tunnel cuts requests at ~100 s.
 
-The original proposal and design decisions are in [docs/proposta.md](docs/proposta.md).
+The original proposal and design decisions are in [docs/proposal.md](docs/proposal.md).
 
 ## Features
 

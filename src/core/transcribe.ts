@@ -1,5 +1,5 @@
-// Transcrição de áudio, como no orca-telegram-bridge: POST multipart feito à mão para um endpoint
-// compatível com OpenAI `/audio/transcriptions` (campos file, model, response_format=json), resposta `{ text }`.
+// Audio transcription, as in orca-telegram-bridge: hand-built multipart POST to an endpoint
+// compatible with OpenAI `/audio/transcriptions` (fields file, model, response_format=json), response `{ text }`.
 import http from 'node:http'
 import https from 'node:https'
 import { DEFAULT_VOICE_MODELS } from './config.ts'
@@ -10,8 +10,8 @@ const PROVIDER_URLS: Record<AudioProvider, string> = {
   openai: 'https://api.openai.com/v1/audio/transcriptions'
 }
 
-// Formatos aceitos pelo /audio/transcriptions (OpenAI: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm).
-// O provedor detecta o formato pela extensão do nome do arquivo, então mandamos sempre uma destas.
+// Formats accepted by /audio/transcriptions (OpenAI: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm).
+// The provider detects the format by the file name extension, so we always send one of these.
 type AudioFormat = { ext: string; mime: string }
 const WEBM: AudioFormat = { ext: 'webm', mime: 'audio/webm' }
 const OGG: AudioFormat = { ext: 'ogg', mime: 'audio/ogg' }
@@ -21,13 +21,13 @@ const MP3: AudioFormat = { ext: 'mp3', mime: 'audio/mpeg' }
 const WAV: AudioFormat = { ext: 'wav', mime: 'audio/wav' }
 const FLAC: AudioFormat = { ext: 'flac', mime: 'audio/flac' }
 
-// Por extensão do arquivo (gravador do celular, arquivo escolhido).
-// .aac (AAC cru) vai como .m4a: a lista do provedor não tem .aac, e ele decodifica pelo conteúdo.
+// By file extension (phone recorder, picked file).
+// .aac (raw AAC) goes as .m4a: the provider list has no .aac, and it decodes by content.
 const BY_EXT: Record<string, AudioFormat> = {
   webm: WEBM, weba: WEBM, ogg: OGG, oga: OGG, opus: OGG, m4a: M4A, mp4: MP4, aac: M4A,
   mp3: MP3, mpeg: MP3, mpga: MP3, wav: WAV, flac: FLAC
 }
-// Por Content-Type (gravação no navegador: Chrome/Firefox = webm/ogg, Safari = mp4).
+// By Content-Type (browser recording: Chrome/Firefox = webm/ogg, Safari = mp4).
 const BY_MIME: Record<string, AudioFormat> = {
   'audio/webm': WEBM, 'video/webm': WEBM,
   'audio/ogg': OGG, 'audio/opus': OGG, 'application/ogg': OGG,
@@ -36,11 +36,11 @@ const BY_MIME: Record<string, AudioFormat> = {
   'audio/wav': WAV, 'audio/x-wav': WAV, 'audio/wave': WAV, 'audio/vnd.wave': WAV,
   'audio/flac': FLAC, 'audio/x-flac': FLAC
 }
-// 3GP/AMR (gravadores antigos de Android) não estão na lista do provedor.
+// 3GP/AMR (old Android recorders) are not in the provider list.
 export const UNSUPPORTED_AUDIO_EXTS = new Set(['3gp', '3gpp', '3g2', 'amr', 'awb'])
 
-// Formato do áudio enviado: primeiro pela extensão do nome (se houver), depois pelo Content-Type.
-// null = não suportado.
+// Format of the uploaded audio: first by the name extension (if any), then by Content-Type.
+// null = not supported.
 export function audioFormat(contentType: string, fileName = ''): AudioFormat | null {
   const m = /\.([A-Za-z0-9]{1,10})$/.exec(fileName.trim())
   const ext = m ? m[1].toLowerCase() : ''
@@ -52,13 +52,13 @@ export function audioFormat(contentType: string, fileName = ''): AudioFormat | n
 
 export type TranscribeParams = {
   provider: AudioProvider
-  model: string // '' = padrão do provedor
+  model: string // '' = provider default
   apiKey: string
   audio: Buffer
   fileName: string
   mimeType: string
   timeoutMs: number
-  endpoint?: string // substitui a URL do provedor (testes ou outro serviço compatível)
+  endpoint?: string // replaces the provider URL (tests or another compatible service)
 }
 
 function multipartBody(fields: Record<string, string>, file: { field: string; fileName: string; mimeType: string; data: Buffer }) {
@@ -75,7 +75,7 @@ function multipartBody(fields: Record<string, string>, file: { field: string; fi
   return { body: Buffer.concat(chunks), contentType: `multipart/form-data; boundary=${boundary}` }
 }
 
-// Mensagem curta do erro do provedor, sem a chave.
+// Short provider error message, without the key.
 function reason(raw: string, apiKey: string): string {
   let text = raw
   try {
@@ -109,22 +109,22 @@ export function transcribeAudio(p: TranscribeParams): Promise<string> {
           size += c.length
           if (size < 1024 * 1024) chunks.push(c)
         })
-        res.on('error', (e) => reject(new Error(`resposta do provedor falhou: ${e.message}`)))
+        res.on('error', (e) => reject(new Error(`provider response failed: ${e.message}`)))
         res.on('end', () => {
           const raw = Buffer.concat(chunks).toString('utf8')
-          if (status < 200 || status >= 300) return reject(new Error(`provedor respondeu ${status}: ${reason(raw, p.apiKey)}`))
+          if (status < 200 || status >= 300) return reject(new Error(`provider replied ${status}: ${reason(raw, p.apiKey)}`))
           try {
             const text = JSON.parse(raw)?.text
-            if (typeof text !== 'string') return reject(new Error('provedor não devolveu texto'))
+            if (typeof text !== 'string') return reject(new Error('provider returned no text'))
             resolve(text.trim())
           } catch {
-            reject(new Error('provedor não devolveu JSON'))
+            reject(new Error('provider did not return JSON'))
           }
         })
       }
     )
-    req.setTimeout(p.timeoutMs, () => req.destroy(new Error(`tempo esgotado (${p.timeoutMs} ms)`)))
-    req.on('error', (e) => reject(new Error(`falha ao chamar o provedor: ${e.message}`)))
+    req.setTimeout(p.timeoutMs, () => req.destroy(new Error(`timed out (${p.timeoutMs} ms)`)))
+    req.on('error', (e) => reject(new Error(`failed to call the provider: ${e.message}`)))
     req.end(body)
   })
 }

@@ -1,4 +1,4 @@
-// Página de chat. Sem framework. Texto do bot é sempre inserido como texto (textContent), nunca como HTML.
+// Chat page. No framework. Bot text is always inserted as text (textContent), never as HTML.
 'use strict'
 
 const $ = (id) => document.getElementById(id)
@@ -26,9 +26,9 @@ async function api(method, path, body, extraHeaders) {
   try { data = await res.json() } catch {}
   if (res.status === 401) {
     showDenied()
-    throw new Error(data.error || 'Acesso negado.')
+    throw new Error(data.error || 'Access denied.')
   }
-  if (!res.ok) throw Object.assign(new Error(data.error || `Erro ${res.status}`), { status: res.status })
+  if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status}`), { status: res.status })
   return data
 }
 
@@ -43,12 +43,12 @@ function showError(msg) {
   el.hidden = !msg
 }
 
-// --- Conversas ---
+// --- Chats ---
 function convButton(c) {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'conv-item' + (state.current === c.id ? ' active' : '')
-  b.textContent = c.title || 'Nova conversa'
+  b.textContent = c.title || 'New chat'
   b.title = c.title || ''
   if (c.pending) {
     const s = document.createElement('span')
@@ -77,21 +77,21 @@ async function loadList() {
   renderList()
 }
 
-// --- Imagens anexadas: baixadas com o token (cabeçalho) e mostradas por blob: URL, nunca com o token na URL ---
+// --- Attached images: downloaded with the token (header) and shown through a blob: URL, never with the token in the URL ---
 function imageUrl(id) {
   if (!state.blobs.has(id)) {
     const p = fetch(`/api/conversations/${encodeURIComponent(state.current)}/attachments/${encodeURIComponent(id)}`, {
       headers: { Authorization: `Bearer ${state.token}` }, cache: 'no-store', credentials: 'omit'
     })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('imagem'))))
-      .then((b) => (/^image\/(png|jpeg|gif|webp)$/.test(b.type) ? URL.createObjectURL(b) : Promise.reject(new Error('tipo'))))
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('image'))))
+      .then((b) => (/^image\/(png|jpeg|gif|webp)$/.test(b.type) ? URL.createObjectURL(b) : Promise.reject(new Error('type'))))
     p.catch(() => state.blobs.delete(id))
     state.blobs.set(id, p)
   }
   return state.blobs.get(id)
 }
 
-// Ao trocar de conversa: solta as imagens da anterior.
+// When switching chats: release the images of the previous one.
 function clearBlobs() {
   for (const p of state.blobs.values()) p.then((u) => URL.revokeObjectURL(u), () => {})
   state.blobs.clear()
@@ -106,7 +106,7 @@ function fileTag(att) {
   return s
 }
 
-// Miniatura (imagem) ou ícone + nome (outros arquivos). Mensagens antigas não têm id: só o nome.
+// Thumbnail (image) or icon + name (other files). Old messages have no id: name only.
 function attEl(att) {
   if (att.kind !== 'image' || !att.id) return fileTag(att)
   const img = document.createElement('img')
@@ -146,10 +146,10 @@ function closeViewer() {
 function msgEl(role, text, attachments) {
   const div = document.createElement('div')
   div.className = `msg ${role}`
-  // Resposta do bot: Markdown, gráficos e diagramas (public/render.js; só nós DOM, nunca innerHTML).
+  // Bot reply: Markdown, charts and diagrams (public/render.js; DOM nodes only, never innerHTML).
   if (role === 'assistant') div.appendChild(HBRender.render(document, text))
   else {
-    // Texto do usuário e erros: texto puro, quebras de linha preservadas.
+    // User text and errors: plain text, line breaks kept.
     String(text).split('\n').forEach((line, i) => {
       if (i > 0) div.appendChild(document.createElement('br'))
       div.appendChild(document.createTextNode(line))
@@ -164,7 +164,7 @@ function renderMessages() {
   const d = state.detail
   const nodes = []
   if (!d || d.messages.length === 0) {
-    nodes.push(msgEl('welcome', (state.me && state.me.bot.welcome) || 'Olá!'))
+    nodes.push(msgEl('welcome', (state.me && state.me.bot.welcome) || 'Hello!'))
   }
   if (d) for (const m of d.messages) nodes.push(msgEl(m.role, m.text, m.attachments))
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80
@@ -178,7 +178,7 @@ function renderMessages() {
   updateComposer()
 }
 
-// --- Fila: o que a pessoa mandou enquanto o bot respondia. Fica no servidor e sai sozinha, em ordem. ---
+// --- Queue: what the person sent while the bot was replying. It lives on the server and goes out by itself, in order. ---
 const queueOf = () => (state.detail && state.detail.queue) || []
 const qPath = (itemId) => `/api/conversations/${encodeURIComponent(state.current)}/queue${itemId ? '/' + encodeURIComponent(itemId) : ''}`
 
@@ -222,12 +222,12 @@ function queueItemEl(q, i, list) {
     const save = document.createElement('button')
     save.type = 'button'
     save.className = 'btn primary small'
-    save.textContent = 'Salvar'
+    save.textContent = 'Save'
     save.addEventListener('click', () => queueAction('PATCH', q.id, { text: ta.value }))
     const cancel = document.createElement('button')
     cancel.type = 'button'
     cancel.className = 'btn small'
-    cancel.textContent = 'Cancelar'
+    cancel.textContent = 'Cancel'
     cancel.addEventListener('click', () => { state.editing = null; renderQueue() })
     row.append(save, cancel)
     li.appendChild(row)
@@ -238,7 +238,7 @@ function queueItemEl(q, i, list) {
   body.className = 'queue-body'
   const t = document.createElement('div')
   t.className = 'queue-text'
-  t.textContent = q.text || '(só anexos)'
+  t.textContent = q.text || '(attachments only)'
   t.title = q.text
   body.appendChild(t)
   if (q.attachments.length) body.appendChild(attRow(q.attachments))
@@ -253,10 +253,10 @@ function queueItemEl(q, i, list) {
   const actions = document.createElement('div')
   actions.className = 'queue-actions'
   actions.append(
-    iconBtn('Subir', '↑', () => queueAction('PATCH', q.id, { move: 'up' }), i === 0),
-    iconBtn('Descer', '↓', () => queueAction('PATCH', q.id, { move: 'down' }), i === list.length - 1),
-    iconBtn('Editar', '✎', () => { state.editing = q.id; renderQueue(true) }),
-    iconBtn('Apagar', '✕', () => queueAction('DELETE', q.id))
+    iconBtn('Move up', '↑', () => queueAction('PATCH', q.id, { move: 'up' }), i === 0),
+    iconBtn('Move down', '↓', () => queueAction('PATCH', q.id, { move: 'down' }), i === list.length - 1),
+    iconBtn('Edit', '✎', () => { state.editing = q.id; renderQueue(true) }),
+    iconBtn('Delete', '✕', () => queueAction('DELETE', q.id))
   )
   li.appendChild(actions)
   return li
@@ -264,12 +264,12 @@ function queueItemEl(q, i, list) {
 
 function renderQueue(force) {
   const list = queueOf()
-  // Enquanto a pessoa edita um item, a consulta periódica não redesenha a fila (não perde o texto).
+  // While the person edits an item, polling does not redraw the queue (so the text is not lost).
   if (!force && state.editing && list.some((q) => q.id === state.editing) && !$('queue').hidden) return
   if (state.editing && !list.some((q) => q.id === state.editing)) state.editing = null
   const max = (state.me && state.me.limits.maxQueue) || 20
   $('queue').hidden = list.length === 0
-  $('queue-count').textContent = `Na fila: ${list.length}/${max} · saem sozinhas, em ordem, quando o bot terminar`
+  $('queue-count').textContent = `Queued: ${list.length}/${max} · they go out by themselves, in order, when the bot finishes`
   $('queue-list').replaceChildren(...list.map(queueItemEl))
 }
 
@@ -278,7 +278,7 @@ function schedulePoll() {
   const d = state.detail
   if (!d) return
   if (d.pending || (d.queue && d.queue.some((q) => q.state === 'queued'))) state.pollTimer = setTimeout(refreshCurrent, 2000)
-  // Depois do turno o bot pode mandar mais (ex.: um subagente terminou): seguimos olhando por um tempo.
+  // After the turn the bot may send more (e.g. a subagent finished): keep watching for a while.
   else if (d.following && state.lateTries < 240) {
     state.lateTries++
     state.pollTimer = setTimeout(refreshCurrent, d.botWorking ? 3000 : 5000)
@@ -324,7 +324,7 @@ async function openConversation(id) {
 }
 
 async function newConversation() {
-  $('sidebar').classList.remove('open') // no celular o menu cobre a conversa
+  $('sidebar').classList.remove('open') // on mobile the menu covers the chat
   try {
     const data = await api('POST', '/api/conversations', {})
     await loadList()
@@ -344,8 +344,8 @@ async function ensureConversation() {
   return state.current
 }
 
-// --- Envio ---
-// Com o bot ocupado, o que a pessoa manda vai para a fila (não trava mais o envio).
+// --- Sending ---
+// While the bot is busy, what the person sends goes to the queue (sending is no longer blocked).
 function updateComposer() {
   const len = $('input').value.length
   const max = state.me ? state.me.limits.maxMessageChars : 4000
@@ -353,7 +353,7 @@ function updateComposer() {
   const botBusy = !!(state.detail && (state.detail.pending || queueOf().some((q) => q.state === 'queued')))
   $('counter').textContent = len > max * 0.8 ? `${len}/${max}` : ''
   $('send').disabled = state.sending || len > max || (!$('input').value.trim() && state.chips.length === 0) || (botBusy && full)
-  $('send').textContent = botBusy ? 'Pôr na fila' : 'Enviar'
+  $('send').textContent = botBusy ? 'Queue' : 'Send'
   $('mic').disabled = (state.sending || (botBusy && full)) && !state.recorder
   $('attach').disabled = state.sending
 }
@@ -374,7 +374,7 @@ async function send(ev) {
       try {
         await api('POST', `/api/conversations/${encodeURIComponent(id)}/messages`, payload)
       } catch (e) {
-        // O bot começou a responder neste meio tempo: vai para a fila.
+        // The bot started replying in the meantime: send it to the queue.
         if (e.status !== 409) throw e
         await api('POST', `/api/conversations/${encodeURIComponent(id)}/queue`, payload)
       }
@@ -415,7 +415,7 @@ async function uploadFiles(files) {
     const id = await ensureConversation()
     for (const f of files) {
       const kind = state.me.images.types.includes(ext(f.name)) ? state.me.images : state.me.files
-      if (f.size > kind.maxBytes) throw new Error(`${f.name}: arquivo grande demais (máx. ${Math.round(kind.maxBytes / 1048576)} MB).`)
+      if (f.size > kind.maxBytes) throw new Error(`${f.name}: file too large (max ${Math.round(kind.maxBytes / 1048576)} MB).`)
       const data = await api('POST', `/api/conversations/${encodeURIComponent(id)}/attachments`, f, {
         'Content-Type': f.type || 'application/octet-stream',
         'X-Filename': encodeURIComponent(f.name)
@@ -434,9 +434,9 @@ function ext(name) {
   return m ? m[1].toLowerCase() : ''
 }
 
-// --- Áudio ---
-// Gravar ao vivo precisa de contexto seguro (HTTPS ou localhost). Sem isso (ex.: http://100.x),
-// o botão abre o seletor de arquivo de áudio: no celular dá para gravar no app do sistema ou escolher um arquivo.
+// --- Audio ---
+// Live recording needs a secure context (HTTPS or localhost). Without it (e.g. http://100.x),
+// the button opens the audio file picker: on mobile you can record with the system app or pick a file.
 function canRecord() {
   return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder)
 }
@@ -448,7 +448,7 @@ function onMic() {
 
 async function sendAudio(blob, type, name) {
   if (blob.size === 0) return
-  if (blob.size > state.me.audio.maxBytes) return showError(`Áudio grande demais (máx. ${Math.round(state.me.audio.maxBytes / 1048576)} MB).`)
+  if (blob.size > state.me.audio.maxBytes) return showError(`Audio too large (max ${Math.round(state.me.audio.maxBytes / 1048576)} MB).`)
   state.sending = true
   updateComposer()
   $('thinking').hidden = false
@@ -480,10 +480,10 @@ async function toggleMic() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true })
   } catch {
-    showError('Não consegui usar o microfone.')
+    showError('Could not use the microphone.')
     return
   }
-  // Chrome/Firefox: webm; Safari: mp4 (o servidor aceita os dois).
+  // Chrome/Firefox: webm; Safari: mp4 (the server accepts both).
   const type = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : ''
   const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
   const chunks = []
@@ -496,7 +496,7 @@ async function toggleMic() {
     const s = Math.floor((Date.now() - started) / 1000)
     btn.textContent = `■ ${s}s/${max}s`
   }, 250)
-  // Para sozinho no tempo máximo.
+  // Stops by itself at the max time.
   const stopTimer = setTimeout(() => { if (rec.state !== 'inactive') rec.stop() }, max * 1000)
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
   rec.onstop = async () => {
@@ -530,14 +530,14 @@ async function main() {
   $('app').hidden = false
   document.title = state.me.bot.displayName
   $('bot-name').textContent = state.me.bot.displayName
-  $('me').textContent = `Conectado como ${state.me.name}`
+  $('me').textContent = `Signed in as ${state.me.name}`
   $('input').maxLength = state.me.limits.maxMessageChars
   $('attach').hidden = !(state.me.images.enabled || state.me.files.enabled)
   const accept = [...(state.me.images.enabled ? state.me.images.types : []), ...(state.me.files.enabled ? state.me.files.types : [])]
   $('file-input').accept = accept.map((t) => '.' + t).join(',')
-  // Voz ligada (com chave) = botão sempre visível; grava ao vivo ou abre o seletor de arquivo.
+  // Voice on (with key) = button always visible; records live or opens the file picker.
   $('mic').hidden = !state.me.audio.enabled
-  $('mic').title = canRecord() ? 'Gravar mensagem de voz' : 'Enviar áudio (gravar no celular ou escolher arquivo)'
+  $('mic').title = canRecord() ? 'Record voice message' : 'Send audio (record on your phone or pick a file)'
 
   $('new-conv').addEventListener('click', newConversation)
   $('composer').addEventListener('submit', send)

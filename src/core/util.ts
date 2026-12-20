@@ -1,4 +1,4 @@
-// Utilitários sem dependências: JSON atômico, ids, hash, mutex, rate limit e helpers HTTP.
+// Dependency-free utilities: atomic JSON, ids, hash, mutex, rate limit and HTTP helpers.
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -25,12 +25,12 @@ export function readJson<T>(file: string, fallback: T): T {
   }
 }
 
-// Grava num arquivo temporário e renomeia: quem lê nunca vê um JSON pela metade.
+// Writes to a temp file and renames: readers never see a half-written JSON.
 export function writeJsonAtomic(file: string, data: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
-  // No Windows o rename falha se outro processo está com o destino aberto: tenta de novo um pouco.
+  // On Windows the rename fails if another process has the target open: retry for a short while.
   for (let i = 0; ; i++) {
     try {
       fs.renameSync(tmp, file)
@@ -41,15 +41,15 @@ export function writeJsonAtomic(file: string, data: unknown): void {
         throw err
       }
       const until = Date.now() + 20 * (i + 1)
-      while (Date.now() < until) { /* espera curta */ }
+      while (Date.now() < until) { /* short wait */ }
     }
   }
 }
 
-// Nome de arquivo seguro: `<ts>-<rand>-<nome com [^A-Za-z0-9._-] -> _, máx. 80>`.
+// Safe file name: `<ts>-<rand>-<name with [^A-Za-z0-9._-] -> _, max. 80>`.
 export function safeFilename(original: string, now = Date.now()): string {
   let base = path.basename(String(original || '').replace(/\\/g, '/')).replace(/[^A-Za-z0-9._-]/g, '_')
-  base = base.replace(/^\.+/, '_').slice(-80) || 'arquivo'
+  base = base.replace(/^\.+/, '_').slice(-80) || 'file'
   return `${now}-${crypto.randomBytes(4).toString('hex')}-${base}`
 }
 
@@ -63,7 +63,7 @@ function isPlain(v: unknown): v is Plain {
   return !!v && typeof v === 'object' && !Array.isArray(v)
 }
 
-// Mescla objetos (arrays e valores simples substituem).
+// Merges objects (arrays and plain values replace).
 export function deepMerge<T>(base: T, over: unknown): T {
   if (!isPlain(base) || !isPlain(over)) return (over === undefined ? base : over) as T
   const out: Plain = { ...base }
@@ -83,7 +83,7 @@ export class Mutex {
   }
 }
 
-// Janela deslizante de 60 s por chave.
+// Sliding 60 s window per key.
 export class RateLimiter {
   private hits = new Map<string, number[]>()
   private perMinute: number
@@ -115,7 +115,7 @@ export function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer
     const declared = Number(req.headers['content-length'] ?? 0)
     if (declared > maxBytes) {
       req.resume()
-      reject(new HttpError(413, `Conteúdo grande demais (máx. ${maxBytes} bytes).`))
+      reject(new HttpError(413, `Content too large (max. ${maxBytes} bytes).`))
       return
     }
     const chunks: Buffer[] = []
@@ -126,7 +126,7 @@ export function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer
       size += chunk.length
       if (size > maxBytes) {
         failed = true
-        reject(new HttpError(413, `Conteúdo grande demais (máx. ${maxBytes} bytes).`))
+        reject(new HttpError(413, `Content too large (max. ${maxBytes} bytes).`))
         req.resume()
         return
       }
@@ -147,7 +147,7 @@ export async function readJsonBody(req: IncomingMessage, maxBytes: number): Prom
     if (!isPlain(parsed)) throw new Error('not an object')
     return parsed
   } catch {
-    throw new HttpError(400, 'JSON inválido.')
+    throw new HttpError(400, 'Invalid JSON.')
   }
 }
 
@@ -178,7 +178,7 @@ const STATIC_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8'
 }
 
-// Serve só arquivos de uma lista fixa: não há caminho vindo do usuário, logo não há path traversal.
+// Serves only files from a fixed list: no path comes from the user, so there is no path traversal.
 export function sendStatic(res: ServerResponse, dir: string, allowed: Set<string>, name: string): boolean {
   if (!allowed.has(name)) return false
   const file = path.join(dir, name)

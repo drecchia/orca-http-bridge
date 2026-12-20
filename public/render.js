@@ -1,14 +1,14 @@
-// Renderiza a resposta do bot (texto não confiável) como Markdown, gráficos e diagramas.
-// Seguro por construção: só createElement/createElementNS com nomes fixos, textContent/createTextNode
-// e atributos fixos. Nunca innerHTML com texto do bot, nunca eval. HTML no texto aparece como texto.
-// Links só http/https/mailto. Funciona no navegador (window.HBRender) e no Node (testes, com um document falso).
+// Renders the bot reply (untrusted text) as Markdown, charts and diagrams.
+// Safe by construction: only createElement/createElementNS with fixed names, textContent/createTextNode
+// and fixed attributes. Never innerHTML with bot text, never eval. HTML in the text shows up as text.
+// Links only http/https/mailto. Works in the browser (window.HBRender) and in Node (tests, with a fake document).
 ;(function (root) {
   'use strict'
 
   const SVG_NS = 'http://www.w3.org/2000/svg'
   const MAX_CHART_POINTS = 200
 
-  // ---------- Blocos ----------
+  // ---------- Blocks ----------
   const RE_FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/
   const RE_HEADING = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
   const RE_HR = /^ {0,3}([-*_])(\s*\1){2,}\s*$/
@@ -67,7 +67,7 @@
         const body = []
         i++
         while (i < lines.length && !(lines[i].trim().startsWith(fence[0].repeat(fence.length)) && /^ {0,3}[`~]+\s*$/.test(lines[i]))) body.push(lines[i++])
-        i++ // fecha (ou fim do texto)
+        i++ // closing fence (or end of text)
         out.push({ t: 'code', lang: m[2].toLowerCase().slice(0, 20), text: body.join('\n') })
         continue
       }
@@ -125,7 +125,7 @@
               i++
               continue
             }
-            // Continuação "preguiçosa" de um parágrafo do item.
+            // "Lazy" continuation of a paragraph in the item.
             if (!startsBlock(lines, i) && !isBlank(lines[i - 1])) {
               itemLines.push(l.trim())
               i++
@@ -244,7 +244,7 @@
         if (c === '[' && (m = /^\[([^\]\n]{1,500})\]\(\s*<?([^\s()<>]{1,2000})>?(?:\s+"[^"\n]*")?\s*\)/.exec(rest))) {
           flush()
           const href = safeUrl(m[2])
-          // Link inseguro (javascript:, data:, relativo...): só o texto, sem link.
+          // Unsafe link (javascript:, data:, relative...): text only, no link.
           out.push(href ? { t: 'link', href, c: parseInline(m[1], depth + 1) } : { t: 'span', c: parseInline(m[1], depth + 1) })
           i += m[0].length
           continue
@@ -277,7 +277,7 @@
     return out
   }
 
-  // ---------- Realce de código ----------
+  // ---------- Code highlighting ----------
   const KW = {
     js: 'async await break case catch class const continue debugger default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield interface type enum implements private public protected readonly as',
     py: 'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield self print',
@@ -298,7 +298,7 @@
   }
   const COMMENT = { js: '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/', c: '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/', css: '\\/\\*[\\s\\S]*?\\*\\/', py: '#[^\\n]*', sh: '#[^\\n]*', sql: '--[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/', json: '(?!)' }
 
-  // Lista de pedaços { cls, text }: cls = null (texto), 'c' (comentário), 's' (string), 'n' (número), 'k' (palavra-chave).
+  // List of pieces { cls, text }: cls = null (text), 'c' (comment), 's' (string), 'n' (number), 'k' (keyword).
   function highlight(code, lang) {
     const g = LANG[String(lang || '').toLowerCase()]
     if (!g) return [{ cls: null, text: code }]
@@ -321,33 +321,33 @@
     return parts
   }
 
-  // ---------- Gráficos (```chart) ----------
+  // ---------- Charts (```chart) ----------
   const PALETTE = ['#2563eb', '#f97316', '#16a34a', '#dc2626', '#9333ea', '#0891b2', '#ca8a04', '#db2777']
 
-  // Valida o JSON do bloco ```chart. Lança erro com motivo se não der.
+  // Validates the JSON of the ```chart block. Throws an error with the reason if it is not valid.
   function parseChart(text) {
     const spec = JSON.parse(text)
-    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('o gráfico deve ser um objeto JSON')
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('the chart must be a JSON object')
     const type = String(spec.type || 'bar').toLowerCase()
-    if (!['bar', 'line', 'pie'].includes(type)) throw new Error('type deve ser bar, line ou pie')
-    if (!Array.isArray(spec.datasets) || spec.datasets.length === 0) throw new Error('datasets vazio')
+    if (!['bar', 'line', 'pie'].includes(type)) throw new Error('type must be bar, line or pie')
+    if (!Array.isArray(spec.datasets) || spec.datasets.length === 0) throw new Error('datasets is empty')
     const datasets = spec.datasets.slice(0, 8).map((d, k) => {
-      if (!d || !Array.isArray(d.data)) throw new Error('cada dataset precisa de data: [números]')
+      if (!d || !Array.isArray(d.data)) throw new Error('each dataset needs data: [numbers]')
       const data = d.data.slice(0, MAX_CHART_POINTS).map((v) => {
         const n = Number(v)
-        if (!Number.isFinite(n)) throw new Error('data só aceita números')
+        if (!Number.isFinite(n)) throw new Error('data only accepts numbers')
         return n
       })
-      return { label: String(d.label ?? `Série ${k + 1}`).slice(0, 60), data }
+      return { label: String(d.label ?? `Series ${k + 1}`).slice(0, 60), data }
     })
     const n = Math.max(...datasets.map((d) => d.data.length))
-    if (n === 0) throw new Error('data vazio')
+    if (n === 0) throw new Error('data is empty')
     const labels = Array.from({ length: n }, (_, k) => String((Array.isArray(spec.labels) ? spec.labels[k] : undefined) ?? k + 1).slice(0, 40))
-    if (type === 'pie' && datasets[0].data.some((v) => v < 0)) throw new Error('pizza não aceita valores negativos')
+    if (type === 'pie' && datasets[0].data.some((v) => v < 0)) throw new Error('pie does not accept negative values')
     return { type, title: String(spec.title ?? '').slice(0, 120), labels, datasets }
   }
 
-  const fmt = (v) => (Math.abs(v) >= 1000 ? v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : String(Math.round(v * 100) / 100).replace('.', ','))
+  const fmt = (v) => (Math.abs(v) >= 1000 ? v.toLocaleString('en', { maximumFractionDigits: 1 }) : String(Math.round(v * 100) / 100))
 
   function niceMax(v) {
     if (v <= 0) return 1
@@ -365,10 +365,10 @@
       if (text !== undefined) e.textContent = text
       return e
     }
-    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-svg', role: 'img', 'aria-label': spec.title || 'Gráfico' })
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-svg', role: 'img', 'aria-label': spec.title || 'Chart' })
     if (spec.title) svg.appendChild(el('text', { x: W / 2, y: 22, 'text-anchor': 'middle', class: 'chart-title' }, spec.title))
     const multi = spec.type === 'pie' ? spec.labels : spec.datasets.map((d) => d.label)
-    // Legenda embaixo.
+    // Legend at the bottom.
     const legendY = H - 14
     let lx = 12
     multi.slice(0, 12).forEach((name, k) => {
@@ -450,7 +450,7 @@
     return svg
   }
 
-  // ---------- Blocos -> DOM ----------
+  // ---------- Blocks -> DOM ----------
   function inlineDom(doc, parent, nodes) {
     for (const n of nodes) {
       if (n.t === 'text') parent.appendChild(doc.createTextNode(n.v))
@@ -520,7 +520,7 @@
         if (b.ordered && b.start !== 1) l.setAttribute('start', String(b.start))
         for (const item of b.items) {
           const li = doc.createElement('li')
-          // Item de uma linha: sem <p> (fica compacto).
+          // One-line item: no <p> (stays compact).
           if (item.length === 1 && item[0].t === 'p') inlineDom(doc, li, parseInline(item[0].text))
           else blocksDom(doc, li, item)
           l.appendChild(li)
@@ -563,10 +563,10 @@
             fig.appendChild(chartSvg(doc, parseChart(b.text)))
             parent.appendChild(fig)
           } catch (err) {
-            parent.appendChild(codeBlock(doc, b.text, 'json', `Não consegui desenhar o gráfico (${err && err.message ? err.message : 'erro'}). Mostrando o código.`))
+            parent.appendChild(codeBlock(doc, b.text, 'json', `Could not draw the chart (${err && err.message ? err.message : 'error'}). Showing the code.`))
           }
         } else if (b.lang === 'mermaid') {
-          // Desenhado depois, de forma assíncrona (enhance). Até lá, e se falhar, fica o código.
+          // Drawn later, asynchronously (enhance). Until then, and if it fails, the code stays.
           const box = codeBlock(doc, b.text, '')
           box.className = 'code-block mermaid-pending'
           box.setAttribute('data-mermaid', '1')
@@ -582,10 +582,10 @@
     return frag
   }
 
-  // ---------- Mermaid (só no navegador, carregado sob demanda) ----------
-  // A SVG do mermaid nunca entra no DOM da página: vira um <img> (blob:). SVG dentro de <img> não roda
-  // script nem carrega nada de fora, e o CSP da página fica igual (sem 'unsafe-inline').
-  const mermaidCache = new Map() // fonte -> Promise<url do blob | null>
+  // ---------- Mermaid (browser only, loaded on demand) ----------
+  // The mermaid SVG never enters the page DOM: it becomes an <img> (blob:). SVG inside <img> runs no
+  // script and loads nothing from outside, and the page CSP stays the same (no 'unsafe-inline').
+  const mermaidCache = new Map() // source -> Promise<blob url | null>
   let mermaidLoad = null
 
   function loadMermaid(doc) {
@@ -596,15 +596,15 @@
         s.async = true
         s.onload = () => {
           const m = root.mermaid
-          if (!m) return reject(new Error('mermaid não carregou'))
+          if (!m) return reject(new Error('mermaid did not load'))
           m.initialize({ startOnLoad: false, securityLevel: 'strict' })
           resolve(m)
         }
-        s.onerror = () => reject(new Error('não consegui baixar o mermaid'))
+        s.onerror = () => reject(new Error('could not download mermaid'))
         doc.head.appendChild(s)
       })
       mermaidLoad.catch(() => {
-        mermaidLoad = null // tenta de novo na próxima vez
+        mermaidLoad = null // try again next time
       })
     }
     return mermaidLoad
@@ -617,7 +617,7 @@
         .then((m) => m.render('hbm' + ++mermaidSeq, src))
         .then((r) => {
           const svg = r && typeof r.svg === 'string' ? r.svg : ''
-          if (!/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(svg)) throw new Error('mermaid não devolveu SVG')
+          if (!/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(svg)) throw new Error('mermaid did not return SVG')
           return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
         })
         .catch((err) => {
@@ -650,7 +650,7 @@
           box.classList.remove('mermaid-pending')
           const note = doc.createElement('div')
           note.className = 'render-note'
-          note.textContent = `Não consegui desenhar o diagrama (${String((err && err.message) || 'erro').slice(0, 160)}). Mostrando o código.`
+          note.textContent = `Could not draw the diagram (${String((err && err.message) || 'error').slice(0, 160)}). Showing the code.`
           box.insertBefore(note, box.firstChild)
         }
       )

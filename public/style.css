@@ -90,7 +90,7 @@ body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
   .sidebar.open { transform: none; }
   .only-mobile { display: inline-block; }
 }
-/* Resposta do bot renderizada (public/render.js) */
+/* Rendered bot reply (public/render.js) */
 .msg h1, .msg h2, .msg h3, .msg h4, .msg h5, .msg h6 { margin: 10px 0 6px; line-height: 1.25; }
 .msg h1 { font-size: 1.35em; } .msg h2 { font-size: 1.2em; } .msg h3 { font-size: 1.08em; } .msg h4, .msg h5, .msg h6 { font-size: 1em; }
 .msg ul, .msg ol { margin: 4px 0 6px; padding-left: 22px; }

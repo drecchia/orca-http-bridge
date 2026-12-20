@@ -1,13 +1,13 @@
-// Configuração de UM bot. O servidor HTTP (server.ts) recebe só isso: um bot, uma porta, uma pasta.
-// Quem monta: o plugin do Orca (painel do bot) ou o modo avulso (standalone.ts + settings.json).
+// Config of ONE bot. The HTTP server (server.ts) gets only this: one bot, one port, one folder.
+// Built by: the Orca plugin (bot panel) or standalone mode (standalone.ts + settings.json).
 import { deepMerge } from './util.ts'
 
 export type AudioProvider = 'openrouter' | 'openai'
 export type FileRule = { enabled: boolean; maxBytes: number; types: string[] }
 
 export type BotConfig = {
-  id: string // chave da pasta de dados do bot
-  name: string // nome do bot no Orca
+  id: string // key of the bot's data folder
+  name: string // bot name in Orca
   host: string
   port: number
   publicUrl: string
@@ -33,7 +33,7 @@ export const DEFAULT_BOT: Omit<BotConfig, 'id' | 'name'> = {
   port: 8791,
   publicUrl: '',
   displayName: '',
-  welcome: 'Olá! Como posso ajudar?',
+  welcome: 'Hello! How can I help?',
   timeoutSec: 300,
   limits: { maxMessageChars: 4000, messagesPerMinute: 6, maxConversationsPerUser: 50 },
   conversations: { archiveAfterDays: 14, autoTitle: true },
@@ -55,17 +55,17 @@ const exts = (list: unknown): string[] =>
     .map((t) => String(t).trim().toLowerCase().replace(/^\./, ''))
     .filter((t) => /^[a-z0-9]{1,10}$/.test(t))
 
-// Junta os padrões com o que veio e corrige valores fora da faixa. Lança erro para o que não dá para corrigir.
+// Merges the defaults with the input and fixes out-of-range values. Throws for what cannot be fixed.
 export function normalizeBot(raw: unknown, defaults: unknown = {}): BotConfig {
   const b = deepMerge(deepMerge(DEFAULT_BOT, defaults), raw) as BotConfig
-  if (typeof b.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(b.id)) throw new Error('id do bot inválido (use letras, números, - e _).')
-  if (typeof b.name !== 'string' || !b.name.trim()) throw new Error('Nome do bot no Orca é obrigatório.')
+  if (typeof b.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(b.id)) throw new Error('Invalid bot id (use letters, numbers, - and _).')
+  if (typeof b.name !== 'string' || !b.name.trim()) throw new Error('Bot name in Orca is required.')
   const port = Number(b.port)
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Porta inválida (1024–65535).')
-  if (b.audio.provider !== 'openrouter' && b.audio.provider !== 'openai') throw new Error('audio.provider deve ser "openrouter" ou "openai".')
-  if (b.audio.endpoint && !/^https?:\/\//.test(b.audio.endpoint)) throw new Error('audio.endpoint deve começar com http:// ou https://')
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid port (1024–65535).')
+  if (b.audio.provider !== 'openrouter' && b.audio.provider !== 'openai') throw new Error('audio.provider must be "openrouter" or "openai".')
+  if (b.audio.endpoint && !/^https?:\/\//.test(b.audio.endpoint)) throw new Error('audio.endpoint must start with http:// or https://')
   const publicUrl = String(b.publicUrl || '').trim().replace(/\/+$/, '')
-  if (publicUrl && !/^https?:\/\/[^\s/]+/.test(publicUrl)) throw new Error('URL pública deve começar com http:// ou https://')
+  if (publicUrl && !/^https?:\/\/[^\s/]+/.test(publicUrl)) throw new Error('Public URL must start with http:// or https://')
   return {
     id: b.id,
     name: b.name.trim(),

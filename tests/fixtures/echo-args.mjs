@@ -1,4 +1,4 @@
-// Devolve os argumentos e o stdin recebidos, em JSON. Usado para provar que nada passa por shell.
+// Returns the received arguments and stdin as JSON. Used to prove nothing goes through a shell.
 let input = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (c) => (input += c))

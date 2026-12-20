@@ -3,7 +3,7 @@
   "id": "http-bridge",
   "name": "HTTP Bridge",
   "version": "0.1.0",
-  "description": "Converse com um bot do Orca por uma página web, estilo ChatGPT: um servidor HTTP por bot, link secreto por pessoa, várias conversas, anexos e voz.",
+  "description": "Chat with an Orca bot from a ChatGPT-style web page: one HTTP server per bot, a secret link per person, multiple conversations, attachments and voice.",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -26,7 +26,7 @@
         "text": "HTTP",
         "icon": "globe",
         "tone": "neutral",
-        "tooltip": "HTTP Bridge: servidores HTTP dos bots"
+        "tooltip": "HTTP Bridge: HTTP servers for your bots"
       }
     ]
   },

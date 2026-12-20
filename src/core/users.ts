@@ -1,4 +1,4 @@
-// Pessoas e links secretos de UM bot (data/<botId>/users.json). Guarda só o sha256 do token.
+// People and secret links of ONE bot (data/<botId>/users.json). Stores only the token's sha256.
 import fs from 'node:fs'
 import { newToken, randomId, readJson, sha256, writeJsonAtomic } from './util.ts'
 
@@ -14,7 +14,7 @@ export class UserStore {
     this.reload()
   }
 
-  // A CLI de admin pode mudar o arquivo com o servidor rodando: relê quando o mtime muda.
+  // The admin CLI can change the file while the server runs: reload when the mtime changes.
   private reload(): void {
     let m = 0
     try {
@@ -38,7 +38,7 @@ export class UserStore {
     return this.users.slice()
   }
 
-  // Procura pelo hash: não compara o token em texto, logo não precisa de comparação em tempo constante.
+  // Looks up by hash: the plain token is never compared, so no constant-time comparison is needed.
   findByToken(token: string): User | null {
     if (!token || token.length < 20 || token.length > 200) return null
     this.reload()
@@ -49,7 +49,7 @@ export class UserStore {
   add(name: string): { user: User; token: string } {
     this.reload()
     const clean = String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80)
-    if (!clean) throw new Error('Nome vazio.')
+    if (!clean) throw new Error('Empty name.')
     const token = newToken()
     const user: User = { id: randomId('u_', 6), name: clean, tokenHash: sha256(token), revoked: false, createdAt: new Date().toISOString() }
     this.users.push(user)
@@ -60,7 +60,7 @@ export class UserStore {
   revoke(id: string): User {
     this.reload()
     const user = this.users.find((u) => u.id === id)
-    if (!user) throw new Error(`Pessoa não encontrada: ${id}`)
+    if (!user) throw new Error(`Person not found: ${id}`)
     if (!user.revoked) {
       user.revoked = true
       user.revokedAt = new Date().toISOString()
@@ -71,6 +71,6 @@ export class UserStore {
 }
 
 export function linkFor(publicUrl: string, token: string): string {
-  // O token fica no fragmento (#): o navegador não o manda ao servidor nem a proxies/logs.
+  // The token is in the fragment (#): the browser does not send it to the server or to proxies/logs.
   return `${publicUrl.replace(/\/+$/, '')}/#t=${token}`
 }

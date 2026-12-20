@@ -1,8 +1,8 @@
-// Fala com o Orca só pela CLI oficial `orca`. Nunca lê nem grava arquivos internos do Orca.
+// Talks to Orca only through the official `orca` CLI. Never reads or writes Orca's internal files.
 //
-// Segurança: o texto do usuário nunca passa por um shell. spawn com lista de argumentos e
-// shell:false, e só para um executável real (orca.exe ou node). Um shim .cmd/.bat/.ps1 é recusado,
-// porque o Node só roda .cmd com shell (e shell = injeção de comando pelo texto do usuário).
+// Security: user text never goes through a shell. spawn with an argument list and
+// shell:false, and only for a real executable (orca.exe or node). A .cmd/.bat/.ps1 shim is refused,
+// because Node only runs .cmd with a shell (and shell = command injection through user text).
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -12,7 +12,7 @@ export type ProcessResult = { code: number | null; stdout: string; stderr: strin
 
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 
-// No Windows o orca.exe é um lançador com processo filho: child.kill() deixaria o filho órfão.
+// On Windows orca.exe is a launcher with a child process: child.kill() would leave the child orphaned.
 function killTree(pid: number | undefined, fallback: () => void): void {
   if (process.platform === 'win32' && pid !== undefined) {
     const k = spawn('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true, stdio: 'ignore', shell: false })
@@ -30,7 +30,7 @@ export function runProcess(
   opts: { stdin?: string; timeoutMs: number; env?: NodeJS.ProcessEnv }
 ): Promise<ProcessResult> {
   if (process.platform === 'win32' && UNSAFE_WIN_EXT.test(command)) {
-    return Promise.reject(new Error(`Recusado: ${command} não é um executável real (shim de shell).`))
+    return Promise.reject(new Error(`Refused: ${command} is not a real executable (shell shim).`))
   }
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -85,27 +85,27 @@ function searchPath(names: string[]): string | null {
 export function resolveOrcaBinary(configured = ''): string {
   if (configured) {
     if (process.platform === 'win32' && UNSAFE_WIN_EXT.test(configured)) {
-      throw new Error(`orca.cli aponta para um shim (${configured}). Use o orca.exe real.`)
+      throw new Error(`orca.cli points to a shim (${configured}). Use the real orca.exe.`)
     }
-    if (!fs.existsSync(configured)) throw new Error(`orca.cli não encontrado: ${configured}`)
+    if (!fs.existsSync(configured)) throw new Error(`orca.cli not found: ${configured}`)
     return configured
   }
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
     const candidate = path.join(local, 'Programs', 'orca', 'resources', 'bin', 'orca.exe')
     if (fs.existsSync(candidate)) return candidate
-    // Ao lado do orca.cmd no PATH fica o orca.exe real.
+    // Next to orca.cmd on the PATH is the real orca.exe.
     const exe = searchPath(['orca.exe'])
     if (exe) return exe
-    throw new Error('orca.exe não encontrado. Configure "orca.cli" em settings.json com o caminho do orca.exe.')
+    throw new Error('orca.exe not found. Set "orca.cli" in settings.json to the path of orca.exe.')
   }
   const bin = searchPath(['orca', 'orca-ide'])
   if (bin) return bin
-  throw new Error('CLI do Orca não encontrada no PATH. Configure "orca.cli" em settings.json.')
+  throw new Error('Orca CLI not found on the PATH. Set "orca.cli" in settings.json.')
 }
 
-// Variáveis de identidade herdadas de um terminal do Orca fazem `orchestration send` falhar
-// (consumer_fenced). Mesma lista do orca-telegram-bridge.
+// Identity variables inherited from an Orca terminal make `orchestration send` fail
+// (consumer_fenced). Same list as orca-telegram-bridge.
 export function cleanOrcaEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   for (const k of [
@@ -121,7 +121,7 @@ export type ReadEntry = { kind: string; role?: string; text?: string }
 export type ReadResult = { state: string | null; entries: ReadEntry[] }
 export type WaitResult = { status: string; outcome?: string; exitCode: number | null }
 
-// O que o bridge precisa do Orca. Os testes trocam por um falso.
+// What the bridge needs from Orca. Tests swap in a fake.
 export interface OrcaClient {
   listChats(bot: string): Promise<ChatInfo[]>
   createChat(bot: string, subject: string, body: string): Promise<void>
@@ -148,22 +148,22 @@ export class OrcaCli implements OrcaClient {
 
   private async run(args: string[], timeoutMs: number, stdin?: string): Promise<{ json: any; code: number | null }> {
     const r = await runProcess(this.bin, args, { stdin, timeoutMs, env: this.env })
-    // Só o subcomando e o código vão para a mensagem de erro: nunca o texto do usuário.
+    // Only the subcommand and the exit code go into the error message: never the user text.
     const what = `orca ${args.slice(0, 2).join(' ')}`
-    if (r.timedOut) throw new OrcaCliError(`${what}: tempo esgotado`, '')
+    if (r.timedOut) throw new OrcaCliError(`${what}: timed out`, '')
     let json: any = null
     try {
       json = JSON.parse(r.stdout)
     } catch {
-      throw new OrcaCliError(`${what}: saída não é JSON (código ${r.code})`, r.stderr.slice(0, 500))
+      throw new OrcaCliError(`${what}: output is not JSON (exit code ${r.code})`, r.stderr.slice(0, 500))
     }
     return { json, code: r.code }
   }
 
   private static check(what: string, json: any): any {
     if (!json || json.ok !== true) {
-      const msg = json?.error?.message ?? json?.error ?? 'falhou'
-      throw new OrcaCliError(`${what}: ${typeof msg === 'string' ? msg.slice(0, 300) : 'falhou'}`, '')
+      const msg = json?.error?.message ?? json?.error ?? 'failed'
+      throw new OrcaCliError(`${what}: ${typeof msg === 'string' ? msg.slice(0, 300) : 'failed'}`, '')
     }
     return json.result
   }
@@ -196,7 +196,7 @@ export class OrcaCli implements OrcaClient {
     const { json } = await this.run(['agent', 'send', `orca_session_id:${chatId}`, text, '--json'], 60_000)
     const result = OrcaCli.check('orca agent send', json)
     const id = result?.receipt?.requestId ?? result?.requestId
-    if (typeof id !== 'string') throw new OrcaCliError('orca agent send: sem requestId', '')
+    if (typeof id !== 'string') throw new OrcaCliError('orca agent send: no requestId', '')
     return id
   }
 

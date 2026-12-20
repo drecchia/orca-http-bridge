@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,50 +11,50 @@
 </head>
 <body>
   <div id="denied" class="denied" hidden>
-    <h1>Acesso negado</h1>
-    <p id="denied-text">Este link é inválido ou foi revogado. Peça um link novo a quem te convidou.</p>
+    <h1>Access denied</h1>
+    <p id="denied-text">This link is invalid or was revoked. Ask the person who invited you for a new link.</p>
   </div>
   <div id="app" class="app" hidden>
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-head">
         <strong id="bot-name" class="bot-name">Bot</strong>
-        <button id="new-conv" class="btn primary" type="button">+ Nova conversa</button>
+        <button id="new-conv" class="btn primary" type="button">+ New chat</button>
       </div>
-      <nav id="conv-list" class="conv-list" aria-label="Conversas"></nav>
+      <nav id="conv-list" class="conv-list" aria-label="Chats"></nav>
       <details id="archived" class="archived" hidden>
-        <summary>Arquivadas</summary>
-        <nav id="archived-list" class="conv-list" aria-label="Conversas arquivadas"></nav>
+        <summary>Archived</summary>
+        <nav id="archived-list" class="conv-list" aria-label="Archived chats"></nav>
       </details>
       <div id="me" class="me"></div>
     </aside>
     <main class="main">
       <header class="main-head">
-        <button id="toggle-sidebar" class="btn ghost only-mobile" type="button" aria-label="Conversas">☰</button>
+        <button id="toggle-sidebar" class="btn ghost only-mobile" type="button" aria-label="Chats">☰</button>
         <span id="conv-title" class="conv-title"></span>
       </header>
       <section id="messages" class="messages" aria-live="polite"></section>
-      <div id="thinking" class="thinking" hidden><span class="dot"></span><span class="dot"></span><span class="dot"></span> pensando...</div>
+      <div id="thinking" class="thinking" hidden><span class="dot"></span><span class="dot"></span><span class="dot"></span> thinking...</div>
       <div id="error" class="error" role="alert" hidden></div>
       <form id="composer" class="composer">
         <div id="queue" class="queue" hidden>
           <div id="queue-count" class="queue-count"></div>
-          <ol id="queue-list" class="queue-list" aria-label="Mensagens na fila"></ol>
+          <ol id="queue-list" class="queue-list" aria-label="Queued messages"></ol>
         </div>
         <div id="chips" class="chips"></div>
         <div class="composer-row">
           <input id="file-input" type="file" multiple hidden>
           <input id="audio-input" type="file" accept="audio/*" capture hidden>
-          <button id="attach" class="btn ghost" type="button" title="Anexar imagem ou arquivo" hidden>📎</button>
-          <button id="mic" class="btn ghost" type="button" title="Gravar mensagem de voz" hidden>🎤</button>
-          <textarea id="input" rows="1" placeholder="Escreva sua mensagem…" autocomplete="off"></textarea>
-          <button id="send" class="btn primary" type="submit">Enviar</button>
+          <button id="attach" class="btn ghost" type="button" title="Attach image or file" hidden>📎</button>
+          <button id="mic" class="btn ghost" type="button" title="Record voice message" hidden>🎤</button>
+          <textarea id="input" rows="1" placeholder="Type your message…" autocomplete="off"></textarea>
+          <button id="send" class="btn primary" type="submit">Send</button>
         </div>
         <div id="counter" class="counter"></div>
       </form>
     </main>
   </div>
-  <div id="viewer" class="viewer" role="dialog" aria-label="Imagem" hidden>
-    <button id="viewer-close" class="btn viewer-close" type="button" aria-label="Fechar">✕</button>
+  <div id="viewer" class="viewer" role="dialog" aria-label="Image" hidden>
+    <button id="viewer-close" class="btn viewer-close" type="button" aria-label="Close">✕</button>
     <img id="viewer-img" alt="">
   </div>
 </body>

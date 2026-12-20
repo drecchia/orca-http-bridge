@@ -1,22 +1,22 @@
 # public/vendor
 
-Bibliotecas de terceiros servidas pelo próprio bridge (sem CDN). O servidor só entrega os arquivos da lista fixa em `src/core/server.ts` (`STATIC_FILES`); este README não é servido.
+Third-party libraries served by the bridge itself (no CDN). The server only serves the files in the fixed list in `src/core/server.ts` (`STATIC_FILES`); this README is not served.
 
-| Arquivo | Pacote | Versão | Licença | sha256 | Tamanho |
+| File | Package | Version | License | sha256 | Size |
 |---|---|---|---|---|---|
-| `mermaid.min.js` | [mermaid](https://www.npmjs.com/package/mermaid) | 13.0.0 (tag `latest` no npm) | MIT, Copyright (c) 2014 - 2026 Knut Sveidqvist | `bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5` | 2661855 bytes |
+| `mermaid.min.js` | [mermaid](https://www.npmjs.com/package/mermaid) | 13.0.0 (`latest` tag on npm) | MIT, Copyright (c) 2014 - 2026 Knut Sveidqvist | `bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5` | 2661855 bytes |
 
-Origem: tarball do registro npm. Numa pasta temporária vazia, fora do repositório:
+Source: the npm registry tarball. In an empty temporary folder, outside the repository:
 
 ```sh
 npm pack mermaid@13.0.0
 tar -xzf mermaid-13.0.0.tgz
-sha256sum package/dist/mermaid.min.js   # deve bater com a tabela
+sha256sum package/dist/mermaid.min.js   # must match the table
 cp package/dist/mermaid.min.js <repo>/public/vendor/mermaid.min.js
 ```
 
-Só `dist/mermaid.min.js` foi copiado. Os avisos de terceiros que o mermaid embute estão no comentário do topo do próprio arquivo.
+Only `dist/mermaid.min.js` was copied. The third-party notices that mermaid bundles are in the comment at the top of the file itself.
 
-Uso (`public/render.js`): carregado só quando uma resposta tem um bloco ```mermaid, com `securityLevel: 'strict'`. A SVG gerada nunca entra no DOM da página: vira um `<img>` com URL `blob:` (SVG em `<img>` não roda script nem carrega nada de fora). Por isso o CSP continua sem `'unsafe-inline'` e sem `'unsafe-eval'`.
+Usage (`public/render.js`): loaded only when a reply has a ```mermaid block, with `securityLevel: 'strict'`. The generated SVG never enters the page's DOM: it becomes an `<img>` with a `blob:` URL (SVG in an `<img>` cannot run scripts or load anything external). That is why the CSP still has no `'unsafe-inline'` and no `'unsafe-eval'`.
 
-Atualizar: repita os passos com a nova versão, rode os testes e o teste no navegador, e troque versão e sha256 aqui.
+To update: repeat the steps with the new version, run the tests and the browser test, and update the version and sha256 here.
