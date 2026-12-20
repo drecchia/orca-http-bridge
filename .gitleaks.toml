@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+# Vendored third-party minified code: generic-api-key matches minifier variable names there.
+[[allowlists]]
+description = "Vendored minified libraries"
+paths = ['''^public/vendor/[^/]+\.min\.js$''']

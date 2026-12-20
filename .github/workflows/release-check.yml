@@ -1,0 +1,42 @@
+name: Release check
+
+# A vX.Y.Z tag must match "version" in orca-plugin.json (and package.json), and its tests must pass: Orca installs that
+# tag as it is. release.yml calls this for the tags release-please creates; a tag pushed by hand
+# starts it on its own.
+on:
+  push:
+    tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to check (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tag matches version, tests pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Tag matches orca-plugin.json and package.json version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          TAG="${RELEASE_TAG#v}"
+          for f in orca-plugin.json package.json; do
+            VERSION="$(node -p "require('./$f').version")"
+            test "$TAG" = "$VERSION" || { echo "tag $TAG != $f $VERSION"; exit 1; }
+          done
+
+      - uses: ./.github/actions/setup-orca
+      - run: npm test
+      - run: orca-ide plugin test . --json
